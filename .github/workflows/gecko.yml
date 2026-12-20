@@ -1,0 +1,25 @@
+name: Streamy Gecko
+on:
+  push:
+    branches: [streamy-gecko]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon :gecko:assembleDebug
+      - run: |
+          unzip -p gecko/build/outputs/apk/debug/gecko-debug.apk assets/blocker/blocklist.txt | cmp app/src/main/assets/blocklist.txt -
+          cp gecko/build/outputs/apk/debug/gecko-debug.apk Streamy-Gecko.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Streamy-Gecko
+          path: Streamy-Gecko.apk
