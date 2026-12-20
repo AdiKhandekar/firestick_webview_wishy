@@ -344,9 +344,6 @@ class BrowserController(
     @Suppress("DEPRECATION")
     private fun createWeb(): WebView {
         val w = WebView(activity)
-        if (activity.applicationInfo.flags.and(android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-            WebView.setWebContentsDebuggingEnabled(true)
-        }
         val version = WebViewCompat.getCurrentWebViewPackage(activity)?.versionName
         trace("WebView=$version documentStart=$docStartOk")
         if (docStartOk) runCatching {
@@ -378,7 +375,10 @@ class BrowserController(
         s.useWideViewPort = true
         s.loadWithOverviewMode = prefs.desktopMode
         s.textZoom = (prefs.textScale * 100f).roundToInt()
-        WebView.setWebContentsDebuggingEnabled(false)
+        val inspectable = activity.packageName == "com.adikhandekar.streamy.diagnostic" &&
+            (activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        WebView.setWebContentsDebuggingEnabled(inspectable)
+        trace("DevTools enabled=$inspectable")
         CookieManager.getInstance().setAcceptCookie(true)
         w.setDownloadListener { u, _, cd, mime, len -> onDownloadRequested(u, cd, mime, len) }
         w.setOnScrollChangeListener { _, _, y, _, _ -> pageScrollY = y }
