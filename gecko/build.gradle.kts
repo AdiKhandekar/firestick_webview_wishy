@@ -17,5 +17,5 @@ val filters = tasks.register<Copy>("copyFilters") {
     from(rootProject.file("app/src/main/assets/blocklist.txt"))
     into(layout.buildDirectory.dir("generated/filters/blocker"))
 }
-android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/filters"))
+android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/filters").get().asFile)
 tasks.named("preBuild") { dependsOn(filters) }
