@@ -12,7 +12,7 @@ android {
     compileSdkMinor = 1
 
     defaultConfig {
-        applicationId = "com.adikhandekar.streamy"
+        applicationId = "com.adikhandekar.streamy.diagnostic"
         minSdk = 24          // system WebView needs no engine, so older TV boxes work too
         targetSdk = 36
         versionCode = 13
@@ -124,7 +124,7 @@ tasks.matching { it.name == "assembleDebug" || it.name == "assembleRelease" }.co
         apkDir.get().asFile.walkTopDown().filter { it.isFile && it.extension == "apk" }
             .forEach {
                 it.copyTo(File(out, it.name), overwrite = true)
-                it.copyTo(File(distDir.asFile, "Streamy-" + it.name.removePrefix("app-")), overwrite = true)
+                it.copyTo(File(distDir.asFile, "Streamy-Diagnostic-" + it.name.removePrefix("app-")), overwrite = true)
             }
     }
 }

@@ -272,10 +272,38 @@ class BrowserController(
         }
     }
 
+    private fun trace(event: String) {
+        android.util.Log.i("StreamyDiag", event)
+    }
+
+    private fun mediaProbe() = """
+        (function(){
+          if (window.__streamyObserved) return;
+          window.__streamyObserved = true;
+          var emit = function(event){ console.info('StreamyMedia:' + event); };
+          ['play','playing','waiting','stalled','encrypted','error'].forEach(function(name){
+            document.addEventListener(name,function(e){
+              if (!(e.target instanceof HTMLMediaElement)) return;
+              emit(name === 'error' ? 'error' + (e.target.error ? e.target.error.code : 0) : name);
+            },true);
+          });
+          document.addEventListener('securitypolicyviolation',function(){emit('policy');});
+          emit('ready');
+        })();
+    """.trimIndent()
+
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
     private fun createWeb(): WebView {
         val w = WebView(activity)
+        if (activity.applicationInfo.flags.and(android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true)
+        }
+        val version = WebViewCompat.getCurrentWebViewPackage(activity)?.versionName
+        trace("WebView=$version documentStart=$docStartOk")
+        if (docStartOk) runCatching {
+            WebViewCompat.addDocumentStartJavaScript(w, mediaProbe(), setOf("*"))
+        }.onFailure { trace("Document probe unavailable") }
         w.setBackgroundColor(Color.BLACK)          // no white flash while a page loads
         w.overScrollMode = View.OVER_SCROLL_NEVER
         w.isVerticalScrollBarEnabled = false
@@ -974,6 +1002,7 @@ class BrowserController(
             if (allowedHosts.isNotEmpty() && allowedHosts.contains(pageHost)) return null
             val hit = (trackers && Blocklist.isBlocked(target.host)) || AdRules.matches(target.host, target.encodedPath, target.encodedQuery, yt, trackers)
             if (!hit) return null
+            trace(if (Blocklist.isBlocked(target.host)) "Blocked host rule" else "Blocked request rule")
             blockedReq.incrementAndGet()
             if (publishQueued.compareAndSet(false, true)) ui.postDelayed({ publishQueued.set(false); publishBlocked() }, 350L)
             return if (AdRules.wantsJson(target.encodedPath)) Privacy.emptyJson() else Privacy.emptyResponse()
@@ -1034,7 +1063,12 @@ class BrowserController(
             ui.postDelayed(blockedNotice, 2200L)
         }
 
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+            trace("HTTP status=${response.statusCode} main=${request.isForMainFrame}")
+        }
+
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            trace("Network code=${error.errorCode} main=${request.isForMainFrame}")
             if (!request.isForMainFrame) return
             loading = false
             // https upgrade failed (site has no https): retry the original http address once.
@@ -1068,6 +1102,7 @@ class BrowserController(
         if (!u.startsWith("http")) return
         // Without document-start scripts the helper and the privacy layer run as early as they can (each guards against running twice).
         if (!docStartOk) {
+            view.evaluateJavascript(mediaProbe(), null)
             view.evaluateJavascript(wishyJs, null)
             privacyScript().let { if (it.isNotEmpty()) view.evaluateJavascript(it, null) }
             adScript().let { if (it.isNotEmpty()) view.evaluateJavascript(it, null) }
@@ -1083,7 +1118,20 @@ class BrowserController(
             updateRecentTitle()
         }
 
-        override fun onConsoleMessage(m: ConsoleMessage?): Boolean = true
+        override fun onConsoleMessage(m: ConsoleMessage?): Boolean {
+            if (m == null) return true
+            // Never print arbitrary console text, source URLs, request paths or headers.
+            val msg = m.message().orEmpty()
+            when {
+                msg.matches(Regex("StreamyMedia:(ready|play|playing|waiting|stalled|encrypted|error[0-4]|policy)")) -> trace(msg)
+                msg.contains("sandbox", true) -> trace("Console: sandbox")
+                msg.contains("NotAllowedError", true) -> trace("Console: permission denied")
+                msg.contains("NotSupportedError", true) -> trace("Console: unsupported media or API")
+                msg.contains("CORS", true) -> trace("Console: CORS")
+                m.messageLevel() == ConsoleMessage.MessageLevel.ERROR -> trace("Console: other error")
+            }
+            return true
+        }
 
         override fun getDefaultVideoPoster(): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
 
@@ -1106,6 +1154,7 @@ class BrowserController(
 
         // Pop-ups: only when the user caused it, and always in this same tab.
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+            trace("Window request gesture=$isUserGesture blocked=${has(Opt.POPUPS) && !isUserGesture}")
             if (has(Opt.POPUPS) && !isUserGesture) return false
             val tmp = WebView(activity)
             tmp.settings.javaScriptEnabled = false
