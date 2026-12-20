@@ -15,12 +15,21 @@ public class Player extends Activity {
     private boolean ready;
     private TextView pointer;
     private int x, y;
+    private long lastScroll;
+    private void scrollPage(int pixels, boolean repeat) {
+        long now=android.os.SystemClock.uptimeMillis();
+        if (repeat && now-lastScroll<140) return;
+        lastScroll=now;
+        // Move the document inside Gecko; keep the Android rendering surface stationary.
+        session.getPanZoomController().scrollBy(ScreenLength.zero(),
+            ScreenLength.fromPixels(pixels), PanZoomController.SCROLL_BEHAVIOR_AUTO);
+    }
     private void move(int dx,int dy){
         int width=view.getWidth(),height=view.getHeight();
         if(width==0 || height==0) return;
         if(pointer.getVisibility()!=View.VISIBLE){x=width/2;y=height/2;}
         int next=y+dy;
-        if(next<0 || next>=height) view.scrollBy(0,dy*3);
+        if(next<0 || next>=height) scrollPage(dy*4, Math.abs(dy)>15);
         x=Math.max(0,Math.min(width-1,x+dx));
         y=Math.max(0,Math.min(height-1,next));
         pointer.setX(x-pointer.getWidth()/2f);
@@ -85,6 +94,13 @@ public class Player extends Activity {
     }
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int key=event.getKeyCode();
+        if(ready && (key==KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || key==KeyEvent.KEYCODE_MEDIA_REWIND)){
+            if(event.getAction()==KeyEvent.ACTION_DOWN){
+                int distance=Math.max(100,view.getHeight()/3);
+                scrollPage(key==KeyEvent.KEYCODE_MEDIA_FAST_FORWARD?distance:-distance,event.getRepeatCount()>0);
+            }
+            return true;
+        }
         if(ready && key>=KeyEvent.KEYCODE_DPAD_UP && key<=KeyEvent.KEYCODE_DPAD_CENTER){
             if(event.getAction()==KeyEvent.ACTION_DOWN){
                 int step=event.getRepeatCount()>4?38:15;
