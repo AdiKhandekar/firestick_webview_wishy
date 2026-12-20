@@ -264,6 +264,7 @@ class BrowserController(
     /** Cookies, DOM storage, cache, form data and history are wiped at launch and at exit: nothing is kept. */
     private fun wipePrivateData(force: Boolean = false) {
         if (!force && !has(Opt.WIPE_EXIT)) return
+        prefs.lastSitePage = null
         runCatching {
             val cm = CookieManager.getInstance()
             cm.removeAllCookies(null); cm.flush()
@@ -386,6 +387,7 @@ class BrowserController(
 
     fun setOpt(o: Opt, on: Boolean) {
         prefs.setOpt(o, on)
+        if (o == Opt.WIPE_EXIT && on) prefs.lastSitePage = null
         enabledOpts = if (on) enabledOpts + o else enabledOpts - o
         optTick++
         applyOpts(web)
@@ -398,6 +400,7 @@ class BrowserController(
     fun turnAllProtectionsOn() {
         for (o in Opt.entries) if (o.isProtection) { prefs.setOpt(o, true) }
         enabledOpts = enabledOpts + Opt.entries.filter { it.isProtection }
+        prefs.lastSitePage = null
         optTick++
         applyOpts(web)
         notify(NoteKind.SUCCESS, "Every protection is on", "$protectionsTotal of $protectionsTotal", Sym.ShieldFilled)
@@ -465,6 +468,19 @@ class BrowserController(
     // ------------------------------------------------------------------
 
     fun homeTarget(): String = homeUrl ?: activity.getString(R.string.home_url)
+
+    fun launchTarget(): String {
+        val home = homeTarget()
+        if (has(Opt.WIPE_EXIT)) return home
+        return prefs.lastSitePage?.takeIf { StreamySite.sameOrigin(home, it) } ?: home
+    }
+
+    private fun rememberSitePage(page: String) {
+        if (has(Opt.WIPE_EXIT) || homeUrl == null) return
+        if (StreamySite.sameOrigin(homeUrl, page) && page != prefs.lastSitePage) {
+            prefs.lastSitePage = page
+        }
+    }
 
     /** Turns whatever was typed into a URL or a search. */
     fun resolveInput(input: String): String {
@@ -718,11 +734,16 @@ class BrowserController(
 
     fun setHomeToCurrentPage() {
         if (atHome) { notify(NoteKind.WARNING, "Open a page first", null, Sym.Home); return }
+        if (!StreamySite.canSave(url)) {
+            notify(NoteKind.WARNING, "Choose a regular web page", null, Sym.Home)
+            return
+        }
+        prefs.lastSitePage = null
         prefs.homeUrl = url; homeUrl = url
         notify(NoteKind.SUCCESS, "Home page saved", hostOf(url), Sym.Home)
     }
 
-    fun clearHomePage() { prefs.homeUrl = null; homeUrl = null; notify(NoteKind.INFO, "Home page reset", "Back to the start screen", Sym.Home) }
+    fun clearHomePage() { prefs.lastSitePage = null; prefs.homeUrl = null; homeUrl = null; notify(NoteKind.INFO, "Home page reset", "Back to the start screen", Sym.Home) }
 
     fun toggleDesktopMode() {
         val on = !desktopMode
@@ -986,7 +1007,11 @@ class BrowserController(
         override fun onPageCommitVisible(view: WebView, u: String?) = inject(view)
 
         override fun doUpdateVisitedHistory(view: WebView, u: String?, isReload: Boolean) {
-            if (u != null) this@BrowserController.url = u
+            if (u != null) {
+                this@BrowserController.url = u
+                // Single-page players can navigate without a full reload.
+                if (!loading) rememberSitePage(u)
+            }
             canGoBack = view.canGoBack()
             canGoForward = view.canGoForward()
         }
@@ -997,6 +1022,7 @@ class BrowserController(
             canGoBack = view.canGoBack(); canGoForward = view.canGoForward()
             if (u == null || u.startsWith("about:")) return
             ui.postDelayed({ runCatching { view.evaluateJavascript(READABLE_JS) { r -> readerable = r == "true" } } }, 1200L)
+            if (u == view.url) rememberSitePage(u)
             rememberRecent()
             scheduleCapture()
             if (!hintsShown && !atHome) {

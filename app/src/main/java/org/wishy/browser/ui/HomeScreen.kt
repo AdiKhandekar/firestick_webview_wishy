@@ -136,11 +136,19 @@ fun HomeScreen(c: BrowserController) {
                         Clock(Modifier.reveal(0))
                         Spacer(Modifier.height(16.dp))
                         SearchPill(
-                            display = "", editText = "", placeholder = "Search ${c.searchEngine.label} or type an address",
+                            display = "", editText = "", placeholder = "Enter a website or search ${c.searchEngine.label}",
                             icon = Sym.Search, onSubmit = { c.open(it) }, focus = c.urlFocus,
                             modifier = Modifier.widthIn(max = 840.dp).reveal(1), height = 68.dp,
                             loading = c.loading
                         )
+                        if (c.homeUrl == null) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                "Open a site, then hold Menu and choose Set Streamy start page.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
                     }
                 }
                 item {

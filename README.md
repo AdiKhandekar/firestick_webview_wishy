@@ -1,3 +1,35 @@
+# Streamy
+
+<p align="center"><img src="app/src/main/res/drawable-xhdpi/streamy_banner.png" width="420" alt="Streamy"></p>
+
+A single-site TV browser based on [WishyBrowser](https://github.com/wishissue/WishyBrowser). Streamy uses its own application ID, `com.adikhandekar.streamy`, so you can install both apps. The start URL is saved in the app's private preferences on the TV. The browser can follow external links.
+
+## First run
+
+1. Open a site. To avoid typing on the TV, use the command below from a computer already connected to the device with ADB. Replace the example with the website you want.
+2. Hold the remote's **Menu** button and select **Set Streamy start page**. Choose a stable URL without temporary tokens.
+3. Launch Streamy again after exiting. The page opens with the toolbar hidden. Tap Menu to toggle the pointer, or hold Menu for controls. The browser's Home button returns to your chosen start page.
+
+```powershell
+adb shell am start -a android.intent.action.VIEW -d https://example.org/ -p com.adikhandekar.streamy
+```
+
+## Resume behavior
+
+Returning to a running session keeps the current WebView. A fresh launch uses the saved start page. To resume the last page across restarts, turn off **Menu → Privacy → Device → Wipe data at exit**. Doing so also allows cookies and other browsing data to persist. Streamy remembers one URL on the same scheme, host and port as the start page. Clear data, reset the home page or re-enable wiping to forget it. Restoring a URL does not restore the video timestamp or JavaScript state.
+
+## Build and install
+
+Use **Actions → Build APK → Run workflow** on the Streamy branch if workflows are enabled in this fork. Download and extract the artifact, then run `adb install Streamy-release.apk`. The inherited build falls back to a debug signing key without configured signing secrets. Different runners may use different keys, preventing in-place updates. Use a consistent signing key for repeat installations.
+
+For a local build, run `./gradlew assembleRelease` with the Android SDK and JDK 21. Find the APK in `dist/`.
+
+## Upstream documentation
+
+The following is the original project's documentation. Its release links and update notices refer to **Wishy Browse**, not Streamy. Automatic upstream update checks are disabled by default in Streamy.
+
+---
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">

@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity(), ActivityBridge {
                 } else bars.show(WindowInsetsCompat.Type.systemBars())
             }
             // Nothing to wait for: no engine to boot and no extensions to install, so the first page starts at once.
-            LaunchedEffect(Unit) { controller.loadUri(viewIntentUrl(intent) ?: controller.homeTarget()) }
+            LaunchedEffect(Unit) { controller.loadUri(viewIntentUrl(intent) ?: controller.launchTarget()) }
             WishyApp(controller)
         }
     }
