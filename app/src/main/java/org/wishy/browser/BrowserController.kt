@@ -276,6 +276,16 @@ class BrowserController(
         android.util.Log.i("StreamyDiag", event)
     }
 
+    private fun diagHost(uri: Uri): String =
+        uri.host?.takeIf { it.length <= 253 && it.matches(Regex("[A-Za-z0-9.-]+")) } ?: "unknown"
+
+    private val diagEvent = Regex(
+        "StreamyMedia:(ready|play|playing|waiting|stalled|encrypted|error[0-4]|policy|top|embedded|" +
+        "frame-(absent|present|allow-scripts|allow-same-origin|allow-popups|allow-presentation|autoplay)|" +
+        "(referrer|meta)-(default|no-referrer|no-referrer-when-downgrade|origin|origin-when-cross-origin|same-origin|strict-origin|strict-origin-when-cross-origin|unsafe-url)|" +
+        "autoplay-(permitted|restricted)|rejection-(NotAllowedError|NotSupportedError|SecurityError|AbortError|other))"
+    )
+
     private fun mediaProbe() = """
         (function(){
           if (window.__streamyObserved) return;
@@ -289,6 +299,44 @@ class BrowserController(
           });
           document.addEventListener('securitypolicyviolation',function(){emit('policy');});
           emit('ready');
+          var policies = ['no-referrer','no-referrer-when-downgrade','origin','origin-when-cross-origin','same-origin','strict-origin','strict-origin-when-cross-origin','unsafe-url'];
+          function policy(p){ return policies.indexOf(p)>=0 ? p : 'default'; }
+          var count=0;
+          function inspect(f){
+            if(count++>=30) return;
+            var s=f.getAttribute('sandbox');
+            emit('frame-'+(s===null?'absent':'present'));
+            if(s!==null) ['allow-scripts','allow-same-origin','allow-popups','allow-presentation'].forEach(function(k){
+              if(f.sandbox && f.sandbox.contains(k)) emit('frame-'+k);
+            });
+            emit('referrer-'+policy(f.getAttribute('referrerpolicy')));
+            if(/autoplay/i.test(f.getAttribute('allow')||'')) emit('frame-autoplay');
+          }
+          function scan(n){
+            if(!n.querySelectorAll || count>=30) return;
+            if(n.tagName==='IFRAME') inspect(n);
+            var frames=n.querySelectorAll('iframe');
+            for(var i=0;i<frames.length && count<30;i++) inspect(frames[i]);
+          }
+          new MutationObserver(function(records){
+            records.forEach(function(r){
+              if(r.type==='attributes' && r.target.tagName==='IFRAME') inspect(r.target);
+              for(var i=0;i<r.addedNodes.length;i++) scan(r.addedNodes[i]);
+            });
+          }).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['sandbox','allow','referrerpolicy']});
+          scan(document);
+          function report(){
+            var meta=document.querySelector('meta[name="referrer"]');
+            emit('meta-'+policy(meta && meta.content));
+            var p=document.permissionsPolicy||document.featurePolicy;
+            if(p && p.allowsFeature) emit(p.allowsFeature('autoplay')?'autoplay-permitted':'autoplay-restricted');
+          }
+          if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',report); else report();
+          window.addEventListener('unhandledrejection',function(e){
+            var name=e.reason && e.reason.name;
+            emit('rejection-'+(['NotAllowedError','NotSupportedError','SecurityError','AbortError'].indexOf(name)>=0?name:'other'));
+          });
+          emit(window===window.top?'top':'embedded');
         })();
     """.trimIndent()
 
@@ -1002,7 +1050,7 @@ class BrowserController(
             if (allowedHosts.isNotEmpty() && allowedHosts.contains(pageHost)) return null
             val hit = (trackers && Blocklist.isBlocked(target.host)) || AdRules.matches(target.host, target.encodedPath, target.encodedQuery, yt, trackers)
             if (!hit) return null
-            trace(if (Blocklist.isBlocked(target.host)) "Blocked host rule" else "Blocked request rule")
+            trace("Blocked host=${diagHost(target)} rule=" + if (Blocklist.isBlocked(target.host)) "host" else "request")
             blockedReq.incrementAndGet()
             if (publishQueued.compareAndSet(false, true)) ui.postDelayed({ publishQueued.set(false); publishBlocked() }, 350L)
             return if (AdRules.wantsJson(target.encodedPath)) Privacy.emptyJson() else Privacy.emptyResponse()
@@ -1021,6 +1069,7 @@ class BrowserController(
         }
 
         override fun onPageStarted(view: WebView, u: String?, favicon: Bitmap?) {
+            trace("V2 page start WebView=${WebViewCompat.getCurrentWebViewPackage(activity)?.versionName} documentStart=$docStartOk")
             this@BrowserController.url = u ?: "about:blank"
             title = ""
             progress = 0; loading = true
@@ -1064,11 +1113,14 @@ class BrowserController(
         }
 
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-            trace("HTTP status=${response.statusCode} main=${request.isForMainFrame}")
+            val type = response.mimeType?.substringBefore(';')?.takeIf {
+                it.matches(Regex("[a-zA-Z0-9.+-]{1,25}/[a-zA-Z0-9.+-]{1,64}"))
+            } ?: "unknown"
+            trace("HTTP status=${response.statusCode} main=${request.isForMainFrame} host=${diagHost(request.url)} response=$type")
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-            trace("Network code=${error.errorCode} main=${request.isForMainFrame}")
+            trace("Network host=${diagHost(request.url)} code=${error.errorCode} main=${request.isForMainFrame}")
             if (!request.isForMainFrame) return
             loading = false
             // https upgrade failed (site has no https): retry the original http address once.
@@ -1123,8 +1175,18 @@ class BrowserController(
             // Never print arbitrary console text, source URLs, request paths or headers.
             val msg = m.message().orEmpty()
             when {
-                msg.matches(Regex("StreamyMedia:(ready|play|playing|waiting|stalled|encrypted|error[0-4]|policy)")) -> trace(msg)
-                msg.contains("sandbox", true) -> trace("Console: sandbox")
+                msg.matches(diagEvent) -> trace(msg)
+                msg.contains("sandbox", true) -> trace("Console: sandbox " + when {
+                    msg.contains("allow-scripts", true) -> "script restriction"
+                    msg.contains("allow-popups", true) -> "popup restriction"
+                    msg.contains("allow-same-origin", true) -> "origin restriction"
+                    else -> "unspecified"
+                })
+                msg.contains("Access-Control-Allow-Origin", true) -> trace("Console: CORS origin header")
+                msg.contains("preflight", true) -> trace("Console: CORS preflight")
+                msg.contains("SecurityError", true) -> trace("Console: security error")
+                msg.contains("TypeError", true) -> trace("Console: type error")
+                msg.contains("ReferenceError", true) -> trace("Console: reference error")
                 msg.contains("NotAllowedError", true) -> trace("Console: permission denied")
                 msg.contains("NotSupportedError", true) -> trace("Console: unsupported media or API")
                 msg.contains("CORS", true) -> trace("Console: CORS")
