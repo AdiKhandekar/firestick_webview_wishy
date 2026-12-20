@@ -74,7 +74,7 @@ fun MenuSheet(c: BrowserController) {
                 ) {
                     item {
                         Column(Modifier.padding(bottom = 4.dp)) {
-                            Text("Wishy Browse", style = MaterialTheme.typography.titleLarge, fontFamily = org.wishy.browser.ui.theme.BagelFatOne)
+                            Text(androidx.compose.ui.res.stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, fontFamily = org.wishy.browser.ui.theme.BagelFatOne)
                             Text("Version ${c.versionName}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -90,6 +90,14 @@ fun MenuSheet(c: BrowserController) {
                                 { c.toggleBookmark() }, selected = c.isBookmarked, size = 48.dp
                             )
                             TvIconButton(Sym.AdsClick, "Pointer", { c.togglePointer() }, selected = c.pointerOn, size = 48.dp)
+                        }
+                    }
+                    if (!c.atHome) {
+                        item {
+                            ActionRow(Sym.Home, "Set Streamy start page", "Open this page when Streamy starts") {
+                                c.setHomeToCurrentPage()
+                                c.closeAll()
+                            }
                         }
                     }
                     item { SectionLabel("Browse") }

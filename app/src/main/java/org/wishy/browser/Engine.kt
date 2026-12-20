@@ -127,7 +127,7 @@ enum class Opt(val key: String, val group: String, val title: String, val desc: 
     LOCATION("location", "Device", "Block location", "Sites can never ask for your position"),
     FORMS("forms", "Device", "Don't save passwords or forms", "Nothing you type into a page is remembered"),
     ASK_DOWNLOAD("ask_download", "Device", "Ask before downloading", "A page cannot put a file on your device without your OK"),
-    WIPE_EXIT("wipe_exit", "Device", "Wipe data at exit", "Cookies, cache, history and the download list are erased when the app closes and starts"),
+    WIPE_EXIT("wipe_exit", "Device", "Wipe data at exit", "Clear cookies, cache, history and downloads list on exit. Turn off to resume the last page on your home site"),
     SAFE_BROWSING("safe_browsing", "Connection", "Warn about dangerous sites", "Google Safe Browsing: warns about phishing and malware, but sends short hashes of the addresses you visit to Google. Off by default", default = false),
     LITE("lite", "Speed", "Lite mode (no images)", "Loads pages much faster on weak TVs; off by default", default = false);
 

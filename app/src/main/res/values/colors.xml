@@ -2,4 +2,5 @@
 <resources>
     <!-- Only the window behind the first Compose frame; every real colour comes from the Material 3 scheme. -->
     <color name="window_bg">#0B1220</color>
+    <color name="streamy_navy">#081126</color>
 </resources>

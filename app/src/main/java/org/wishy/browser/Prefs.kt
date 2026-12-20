@@ -14,6 +14,11 @@ class Prefs(context: Context) {
         get() = sp.getString("home_url", null)
         set(value) = sp.edit().putString("home_url", value).apply()
 
+    // Kept separately so the Home action always returns to the chosen start page.
+    var lastSitePage: String?
+        get() = sp.getString("streamy_last_page", null)
+        set(value) = sp.edit().putString("streamy_last_page", value).apply()
+
     var desktopMode: Boolean
         get() = sp.getBoolean("desktop_mode", true)
         set(value) = sp.edit().putBoolean("desktop_mode", value).apply()
@@ -59,7 +64,7 @@ class Prefs(context: Context) {
 
     /** Show a notification card when ads/trackers were blocked on a page. */
     var notifyBlocked: Boolean
-        get() = sp.getBoolean("notify_blocked", true)
+        get() = sp.getBoolean("notify_blocked", false)
         set(value) = sp.edit().putBoolean("notify_blocked", value).apply()
 
     /** Keep page previews (thumbnails). Bookmarks keep theirs on disk; everything else stays in memory only. */
@@ -94,7 +99,7 @@ class Prefs(context: Context) {
 
     /** Ask GitHub once a day whether a newer version exists. Only informs; nothing is downloaded. */
     var updateCheck: Boolean
-        get() = sp.getBoolean("update_check", true)
+        get() = sp.getBoolean("update_check", false)
         set(value) = sp.edit().putBoolean("update_check", value).apply()
 
     var lastUpdateCheck: Long
@@ -113,7 +118,7 @@ class Prefs(context: Context) {
 
     /** Full-screen mode: no toolbar and no system bars until you ask for them. */
     var hideBar: Boolean
-        get() = sp.getBoolean("hide_bar", false)
+        get() = sp.getBoolean("hide_bar", true)
         set(value) = sp.edit().putBoolean("hide_bar", value).apply()
 
     /** The notification permission is asked for once, when the first download starts. */
