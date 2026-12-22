@@ -15,8 +15,8 @@ android {
         applicationId = "com.adikhandekar.streamy.tv"
         minSdk = 24          // system WebView needs no engine, so older TV boxes work too
         targetSdk = 36
-        versionCode = 32000 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "3.2"
+        versionCode = 33000 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionName = "3.3"
         // English only: fewer strings and resources in the APK.
         androidResources.localeFilters += "en"
     }

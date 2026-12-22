@@ -1028,6 +1028,7 @@ class BrowserController(
         }
 
         override fun onPageStarted(view: WebView, u: String?, favicon: Bitmap?) {
+            scrubber.cancel(false)
             this@BrowserController.url = u ?: "about:blank"
             title = ""
             progress = 0; loading = true
@@ -1424,9 +1425,10 @@ class BrowserController(
     /** True while Compose should own the keys: a page/menu/dialog is open, the home screen is showing, or the toolbar has focus. */
     private val uiOwnsKeys: Boolean get() = overlay != null || prompt != null || atHome || chromeFocused || findOpen || promo != null || addressOpen
 
-    private var lastSeekMs = 0L
+    private val scrubber = Scrubber(activity) { webRef }
 
     fun handleKey(event: KeyEvent): Boolean {
+        if (scrubber.intercept(event)) return true
         val key = event.keyCode
         if (event.action == KeyEvent.ACTION_DOWN && key in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER) wakePointer()
         if (overlay == null && prompt == null && !addressOpen && !atHome) {
@@ -1451,12 +1453,7 @@ class BrowserController(
                 else -> 0
             }
             if (delta != 0) {
-                if (event.action == KeyEvent.ACTION_DOWN &&
-                    (event.repeatCount == 0 || event.eventTime - lastSeekMs >= 400L)) {
-                    lastSeekMs = event.eventTime
-                    val seconds = WebsiteManager.jump(event.eventTime - event.downTime) * (delta / 10)
-                    web.evaluateJavascript("window.__streamySeek && window.__streamySeek($seconds)", null)
-                }
+                scrubber.start(event, delta / 10)
                 return true
             }
         }
@@ -1701,11 +1698,12 @@ class BrowserController(
         down.recycle(); up.recycle()
     }
 
-    fun onPause() { cancelTap(); stopCursor(); webRef?.onPause() }
+    fun onPause() { scrubber.cancel(false); cancelTap(); stopCursor(); webRef?.onPause() }
 
     fun onResume() { wakePointer(); webRef?.onResume() }
 
     fun onDestroy(evicted: Boolean = false) {
+        scrubber.cancel(false)
         stopCursor()
         if (!evicted) DownloadHub.listener = null
         if (!evicted && has(Opt.WIPE_EXIT)) DownloadHub.wipeIfIdle()

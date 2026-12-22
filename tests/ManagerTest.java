@@ -12,6 +12,13 @@ public class ManagerTest {
         assert m.select(m.alternate(), () -> -1, removed::add) == 50;
         assert m.alternate() == 2;
         assert m.select(m.alternate(), () -> -1, removed::add) == 60;
-        assert WebsiteManager.jump(1199)==10 && WebsiteManager.jump(1200)==30 && WebsiteManager.jump(3000)==60;
+        assert ScrubClock.seconds(500)==0 && ScrubClock.seconds(1000)==1;
+        assert ScrubClock.seconds(2000)==3 && ScrubClock.seconds(4000)==13;
+        assert ScrubClock.seconds(5000)==18 && ScrubClock.seconds(10000)==68;
+        assert ScrubClock.seconds(11000)==88;
+        for(int ms=500;ms<12000;ms++) {
+            double d=ScrubClock.seconds(ms+1)-ScrubClock.seconds(ms);
+            assert d>0 && d<=0.02001;
+        }
     }
 }

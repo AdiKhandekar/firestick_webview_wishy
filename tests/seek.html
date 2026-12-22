@@ -12,10 +12,16 @@ __streamySeek(10);check(55);
 __streamySeek(-10);check(45);
 v.currentTime=3;__streamySeek(-10);check(0);
 v.currentTime=96;__streamySeek(10);check(100);
-__streamySeek(-60);check(40);
-__streamySeek(30);check(70);
-__streamySeek(999);check(70);
+__streamySeek('freeze');check(100);
+__streamySeek({commit:-60});check(40);
+if(!v.paused)throw Error('did not preserve pause');
 __streamySeek('toggle');if(v.paused)throw Error('play');
+__streamySeek('freeze');check(40);
+if(!v.paused || __streamyRange()[1]!==40)throw Error('freeze');
+__streamySeek({commit:13});check(53);
+if(v.paused)throw Error('did not resume');
+__streamySeek('freeze');__streamySeek('cancel');check(53);
+if(v.paused)throw Error('cancel');
 __streamySeek('pauseAll');if(!v.paused)throw Error('pause');
 v.currentTime=100;
 v.hidden=true;
@@ -24,10 +30,12 @@ frame.onload=()=>{
   const child=frame.contentDocument.querySelector('video');
   mock(child);let phase=0;
   frame.contentWindow.addEventListener('message',()=>{
+    if(phase===4 && child.currentTime===42 && child.paused){document.title='PASS';return;}
     if(child.currentTime!==55 || v.currentTime!==100)return;
     if(!child.paused && phase===1){phase++;__streamySeek('pauseAll');}
     else if(phase===0){phase++;__streamySeek('play');}
-    else if(phase===2 && child.paused)document.title='PASS';
+    else if(phase===2 && child.paused){phase++;__streamySeek('freeze');}
+    else if(phase===3){phase++;__streamySeek({commit:-13});}
   });
   __streamySeek(10);
 };

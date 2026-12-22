@@ -30,7 +30,4 @@ final class WebsiteManager<T> {
         return value;
     }
 
-    static int jump(long heldMs) {
-        return heldMs >= 3000 ? 60 : heldMs >= 1200 ? 30 : 10;
-    }
 }

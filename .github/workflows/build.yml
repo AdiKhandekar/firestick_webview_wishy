@@ -37,7 +37,7 @@ jobs:
           grep -q '<title>PASS</title>' /tmp/seek.html
       - name: Check tab retention and acceleration
         run: |
-          javac -d "$RUNNER_TEMP" app/src/main/java/org/wishy/browser/WebsiteManager.java tests/ManagerTest.java
+          javac -d "$RUNNER_TEMP" app/src/main/java/org/wishy/browser/WebsiteManager.java app/src/main/java/org/wishy/browser/ScrubClock.java tests/ManagerTest.java
           java -ea -cp "$RUNNER_TEMP" org.wishy.browser.ManagerTest
       - name: Compile without packaging
         run: ./gradlew --no-daemon :app:compileReleaseJavaWithJavac
