@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ streamy-v2 ]
+    branches: [ streamy-v2-1 ]
   pull_request:
   workflow_dispatch:
 
@@ -25,6 +25,6 @@ jobs:
       - run: ./gradlew --no-daemon assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: Streamy-V2
-          path: dist/Streamy-V2-release.apk
+          name: Streamy-V2.1
+          path: dist/Streamy-V2.1-release.apk
           if-no-files-found: error

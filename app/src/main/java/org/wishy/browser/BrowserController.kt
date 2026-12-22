@@ -314,6 +314,8 @@ class BrowserController(
 
     private var docScript: ScriptHandler? = null
     private var adDocScript: ScriptHandler? = null
+    private val chatJs by lazy { activity.assets.open("streamy-chat.js").bufferedReader().use { it.readText() } }
+    private var chatScript: ScriptHandler? = null
     private var wishyDocScript: ScriptHandler? = null
     private val docStartOk: Boolean get() = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
 
@@ -374,6 +376,10 @@ class BrowserController(
         if (Build.VERSION.SDK_INT >= 26) s.safeBrowsingEnabled = has(Opt.SAFE_BROWSING)
         runCatching { docScript?.remove() }
         runCatching { adDocScript?.remove() }
+        runCatching { chatScript?.remove() }
+        chatScript = if (docStartOk && has(Opt.HIDE_CHAT)) runCatching {
+            WebViewCompat.addDocumentStartJavaScript(w, chatJs, setOf("*"))
+        }.getOrNull() else null
         runCatching { wishyDocScript?.remove() }
         docScript = null; adDocScript = null; wishyDocScript = null
         // The pointer/D-pad helper is registered once for every page instead of being sent three times per page load.
@@ -393,7 +399,7 @@ class BrowserController(
         val later = o == Opt.FINGERPRINT || o == Opt.REFERRER || o == Opt.COOKIE_BANNERS || o == Opt.COMMON_IDENTITY || o == Opt.LITE ||
             o == Opt.YOUTUBE_ADS || o == Opt.AD_COSMETIC || o == Opt.WEBRTC || o == Opt.CLEAN_LINKS || o == Opt.SAFE_BROWSING
         notify(if (on) NoteKind.SUCCESS else NoteKind.WARNING, "${o.title}: ${if (on) "on" else "off"}", if (later && !atHome) "Applies to the next page you open" else null, o.icon)
-        if (o == Opt.LITE && !atHome) web.reload()
+        if ((o == Opt.LITE || o == Opt.HIDE_CHAT) && !atHome) web.reload()
     }
 
     fun turnAllProtectionsOn() {
@@ -1068,6 +1074,7 @@ class BrowserController(
         val u = view.url ?: return
         if (!u.startsWith("http")) return
         // Without document-start scripts the helper and the privacy layer run as early as they can (each guards against running twice).
+        if (chatScript == null && has(Opt.HIDE_CHAT)) view.evaluateJavascript(chatJs, null)
         if (!docStartOk) {
             view.evaluateJavascript(wishyJs, null)
             privacyScript().let { if (it.isNotEmpty()) view.evaluateJavascript(it, null) }
