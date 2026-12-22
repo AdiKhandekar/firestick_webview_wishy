@@ -5,7 +5,7 @@ import android.content.Context
 /**
  * The few user choices the app remembers (all local, all optional).
  */
-class Prefs(context: Context, slot: Int = 0) {
+class Prefs(context: Context, private val slot: Int = 0) {
 
     private val appCtx = context.applicationContext
     private val sp = context.getSharedPreferences("wishy_prefs", Context.MODE_PRIVATE)
@@ -13,7 +13,19 @@ class Prefs(context: Context, slot: Int = 0) {
     private val suffix = when (slot) { 0 -> ""; 1 -> "_second"; else -> "_site_$slot" }
     var homeUrl: String?
         get() = sp.getString("home_url" + suffix, null)
-        set(value) = sp.edit().putString("home_url" + suffix, value).apply()
+        set(value) {
+            val editor = sp.edit().putString("home_url" + suffix, value)
+            if (value == null) editor.remove("registered_$slot") else editor.putBoolean("registered_$slot", true)
+            editor.apply()
+        }
+    fun removeSite() {
+        homeUrl = null
+        lastSitePage = null
+        val editor = sp.edit()
+        for (key in listOf("desktop_mode","hide_bar","allow_sites")) editor.remove(key + suffix)
+        Opt.entries.filter { it != Opt.WIPE_EXIT }.forEach { editor.remove(optionKey(it)) }
+        editor.apply()
+    }
 
     // Kept separately so the Home action always returns to the chosen start page.
     var lastSitePage: String?
@@ -21,8 +33,8 @@ class Prefs(context: Context, slot: Int = 0) {
         set(value) = sp.edit().putString("streamy_last_page" + suffix, value).apply()
 
     var desktopMode: Boolean
-        get() = sp.getBoolean("desktop_mode", false)
-        set(value) = sp.edit().putBoolean("desktop_mode", value).apply()
+        get() = sp.getBoolean("desktop_mode" + suffix, false)
+        set(value) = sp.edit().putBoolean("desktop_mode" + suffix, value).apply()
 
     /** 1.0 = normal. Larger values make page text bigger for couch-distance reading. */
     var textScale: Float
@@ -119,8 +131,8 @@ class Prefs(context: Context, slot: Int = 0) {
 
     /** Full-screen mode: no toolbar and no system bars until you ask for them. */
     var hideBar: Boolean
-        get() = sp.getBoolean("hide_bar", true)
-        set(value) = sp.edit().putBoolean("hide_bar", value).apply()
+        get() = sp.getBoolean("hide_bar" + suffix, true)
+        set(value) = sp.edit().putBoolean("hide_bar" + suffix, value).apply()
 
     /** The notification permission is asked for once, when the first download starts. */
     var notifAsked: Boolean
@@ -129,11 +141,12 @@ class Prefs(context: Context, slot: Int = 0) {
 
     /** Sites where the ad layer is switched off by the user (for pages that break). Comma-separated hosts. */
     var allowSites: Set<String>
-        get() = (sp.getString("allow_sites", "") ?: "").split(',').filter { it.isNotBlank() }.toSet()
-        set(value) = sp.edit().putString("allow_sites", value.joinToString(",")).apply()
+        get() = (sp.getString("allow_sites" + suffix, "") ?: "").split(',').filter { it.isNotBlank() }.toSet()
+        set(value) = sp.edit().putString("allow_sites" + suffix, value.joinToString(",")).apply()
 
-    fun opt(o: Opt): Boolean = sp.getBoolean("opt_" + o.key, o.default)
-    fun setOpt(o: Opt, value: Boolean) = sp.edit().putBoolean("opt_" + o.key, value).apply()
+    private fun optionKey(o: Opt) = "opt_" + o.key + if (o == Opt.WIPE_EXIT) "" else suffix
+    fun opt(o: Opt): Boolean = sp.getBoolean(optionKey(o), o.default)
+    fun setOpt(o: Opt, value: Boolean) = sp.edit().putBoolean(optionKey(o), value).apply()
 
     companion object {
         /** About 2 GB of RAM or less. */

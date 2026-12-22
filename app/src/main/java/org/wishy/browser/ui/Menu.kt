@@ -93,7 +93,10 @@ fun MenuSheet(c: BrowserController) {
                         }
                     }
                     item {
-                        ActionRow(Sym.Public, "Switch to site ${c.otherSlot() + 1}", c.otherSiteLabel()) {
+                        ActionRow(Sym.Home, "My websites", "Open, add or edit sites") { c.showLibrary() }
+                    }
+                    item {
+                        ActionRow(Sym.Public, "Quick switch", c.otherSiteLabel()) {
                             c.closeAll()
                             c.switchSite()
                         }

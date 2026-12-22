@@ -10,6 +10,11 @@ final class WebsiteManager<T> {
     private int current = -1, previous = -1;
 
     int alternate() { return previous >= 0 ? previous : (current == 0 ? 1 : 0); }
+    T remove(int id) {
+        if (id == previous) previous = -1;
+        if (id == current) { current = previous; previous = -1; }
+        return live.remove(id);
+    }
     T get(int id) { return live.get(id); }
     void each(Consumer<T> action) { live.values().forEach(action); }
 

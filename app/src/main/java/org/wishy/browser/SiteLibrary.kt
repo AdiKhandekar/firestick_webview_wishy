@@ -1,0 +1,131 @@
+package org.wishy.browser
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val mint = Color(0xFF55EBD5)
+private val muted = Color(0xFFB8C9DC)
+private val navy = Color(0xFF0A1426)
+
+@Composable private fun Tile(modifier: Modifier, action: () -> Unit, body: @Composable RowScope.() -> Unit) {
+    var focus by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Row(modifier.onFocusChanged { focus = it.isFocused }.clip(shape)
+        .background(if (focus) Color(0xFF194255) else Color(0xFF16273E))
+        .border(2.dp, if (focus) mint else Color.Transparent, shape)
+        .clickable(onClick = action).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        content = body)
+}
+
+@Composable internal fun SiteLibrary(dir: SiteDirectory, live: (Int) -> Boolean,
+    open: (Int) -> Unit, invalidate: (Int) -> Unit, back: () -> Unit) {
+    var sites by remember { mutableStateOf(dir.sites()) }
+    var startup by remember { mutableIntStateOf(dir.startup) }
+    var editing by remember { mutableStateOf<SavedSite?>(null) }
+    val add = remember { FocusRequester() }
+    val first = remember { FocusRequester() }
+    BackHandler(onBack = back)
+    MaterialTheme(colorScheme = darkColorScheme(primary = mint)) {
+        Column(Modifier.fillMaxSize().background(navy).safeDrawingPadding().padding(36.dp,22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Streamy", Modifier.weight(1f), color=mint, fontWeight=FontWeight.Bold,fontSize=30.sp)
+                val mode = if (startup == -2) "Last site" else sites.find { it.id == startup }?.name ?: "Library"
+                Tile(Modifier.widthIn(max=280.dp), {
+                    val options = listOf(-1,-2) + sites.map { it.id }
+                    startup = options[(options.indexOf(startup)+1)%options.size]
+                    dir.startup = startup
+                }) { Text("Startup  ·  $mode", color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis) }
+                Tile(Modifier.focusRequester(add), { editing=SavedSite(-1,"","",0) }) {
+                    Text("+  Add site",color=mint,fontWeight=FontWeight.Bold)
+                }
+            }
+            Text(if (sites.isEmpty()) "Add a website to get started" else "My websites   /   Most recent first",
+                color=muted,fontSize=16.sp)
+            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                items(sites,key={it.id}) { site ->
+                    Row(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Tile(Modifier.weight(1f).then(if (site == sites.firstOrNull()) Modifier.focusRequester(first) else Modifier),
+                            { open(site.id) }) {
+                            Box(Modifier.size(44.dp).background(if(site.id%2==0) mint else Color(0xFF95C8FF),
+                                RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center) {
+                                Text(site.name.take(1).uppercase(),color=navy,fontWeight=FontWeight.Bold,fontSize=22.sp)
+                            }
+                            Spacer(Modifier.width(16.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(site.name,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=19.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                Text(Uri.parse(site.url).host.orEmpty(),color=muted,fontSize=13.sp,maxLines=1)
+                            }
+                            if(live(site.id)) Text("Resume",color=mint)
+                        }
+                        Tile(Modifier.height(60.dp),{editing=site}) { Text("Edit",color=Color.White) }
+                    }
+                }
+            }
+            Text("Select Startup to cycle choices   ·   Hold Menu while browsing for My websites",color=muted,fontSize=13.sp)
+        }
+        LaunchedEffect(Unit) { if(sites.isEmpty()) add.requestFocus() else first.requestFocus() }
+        editing?.let { site ->
+            SiteEditor(site, { editing=null }, { name,url ->
+                val id = if(site.id>=0) site.id else generateSequence(0){it+1}.first { !live(it) && dir.site(it)==null }
+                if(site.url!=url) invalidate(id)
+                dir.save(id,name,url)
+                sites=dir.sites()
+                editing=null
+            }, {
+                invalidate(site.id)
+                dir.remove(site.id)
+                startup=dir.startup
+                sites=dir.sites()
+                editing=null
+            })
+        }
+    }
+}
+
+@Composable private fun SiteEditor(site:SavedSite, dismiss:()->Unit, save:(String,String)->Unit, remove:()->Unit) {
+    var name by remember { mutableStateOf(site.name) }
+    var url by remember { mutableStateOf(site.url) }
+    var deleting by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    AlertDialog(onDismissRequest=dismiss,
+        title={Text(if(deleting) "Remove this site?" else if(site.id<0) "Add website" else "Edit website")},
+        text={
+            if(deleting) Text("This closes the saved session and removes the shortcut for ${site.name}.")
+            else Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name,{name=it.take(40)},label={Text("Display name (optional)")},singleLine=true)
+                OutlinedTextField(url,{url=it;error=false},label={Text("Website address")},singleLine=true,isError=error)
+                if(error) Text("Enter a valid web address",color=MaterialTheme.colorScheme.error)
+                if(site.id>=0) TextButton(onClick={deleting=true}) { Text("Remove site") }
+            }
+        },
+        confirmButton={Button(onClick={
+            if(deleting) remove() else {
+                val raw=url.trim()
+                val target=if("://" in raw) raw else "https://$raw"
+                if(StreamySite.canSave(target)) save(name,target) else error=true
+            }
+        }) {Text(if(deleting) "Remove" else "Save")}},
+        dismissButton={TextButton(onClick=dismiss){Text("Cancel")}})
+}

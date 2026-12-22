@@ -1,6 +1,8 @@
 package org.wishy.browser
 
 import android.content.Intent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
@@ -23,27 +25,53 @@ import org.wishy.browser.ui.WishyApp
  */
 class MainActivity : ComponentActivity(), ActivityBridge {
 
+    private val directory by lazy { SiteDirectory(this) }
+    private var libraryOpen by androidx.compose.runtime.mutableStateOf(true)
+    private var started = false
+
+    override fun library() {
+        if (libraryOpen) return
+        controller.leavePlayer()
+        controller.closeAll()
+        controller.onPause()
+        libraryOpen = true
+    }
+
+    private fun invalidateSite(id: Int) {
+        tabs.remove(id)?.onDestroy(evicted = true)
+    }
+
     private val tabs = WebsiteManager<BrowserController>()
     private val active = androidx.compose.runtime.mutableStateOf(0)
     private val controller: BrowserController get() = checkNotNull(tabs[active.value])
 
+    private fun previous(): Int {
+        val cached = tabs.alternate()
+        return if (cached != active.value && tabs[cached] != null) cached
+        else directory.sites().firstOrNull { it.id != active.value }?.id ?: -1
+    }
+
     private fun select(slot: Int, target: String? = null) {
+        if (slot < 0) { library(); return }
         val old = tabs[active.value]
-        if (old != null && old.slot != slot) {
+        if (!libraryOpen && old != null && old.slot != slot) {
             old.leavePlayer()
             old.closeAll()
             old.onPause()
         }
         val existing = tabs[slot]
         val next = tabs.select(slot, {
-            BrowserController(this, this, slot, old == null, { tabs.alternate() }) {
-                select(tabs.alternate())
+            BrowserController(this, this, slot, !started, { previous() }) {
+                select(previous())
             }
         }, { it.onDestroy(evicted = true) })
+        started = true
         active.value = slot
+        directory.touch(slot)
         if (target != null) next.loadUri(target)
         else if (existing == null) next.loadUri(next.launchTarget())
-        if (old != null && old !== next) next.onResume()
+        if (libraryOpen || old !== next) next.onResume()
+        libraryOpen = false
     }
 
     private fun slotFor(i: Intent): Int = i.getIntExtra("slot", 1).coerceAtLeast(1) - 1
@@ -84,12 +112,20 @@ class MainActivity : ComponentActivity(), ActivityBridge {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        select(slotFor(intent), viewIntentUrl(intent))
-        ExitReport.take()?.let { controller.notify(NoteKind.WARNING, "Last session ended unexpectedly", it, Sym.Refresh, 12_000L) }
+        val incoming = viewIntentUrl(intent)
+        if (incoming != null) select(slotFor(intent), incoming)
+        else directory.startSite()?.let { select(it) }
+        if (!libraryOpen) ExitReport.take()?.let { controller.notify(NoteKind.WARNING, "Last session ended unexpectedly", it, Sym.Refresh, 12_000L) }
         // Android tells the app when memory is short; the controller drops its page previews.
         addOnTrimMemoryListener { level -> tabs.each { it.onTrimMemory(level) } }
 
         setContent {
+            if (libraryOpen) {
+                SiteLibrary(directory, { tabs[it] != null }, { select(it) }, ::invalidateSite) {
+                    if (tabs[active.value] != null) select(active.value) else finish()
+                }
+                return@setContent
+            }
             val view = LocalView.current
             LaunchedEffect(controller.isFullScreen, controller.hideBar) {
                 val bars = WindowCompat.getInsetsController(window, view)
@@ -112,16 +148,16 @@ class MainActivity : ComponentActivity(), ActivityBridge {
         intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.toString()
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        (tabs[active.value] != null && controller.handleKey(event)) || super.dispatchKeyEvent(event)
+        (!libraryOpen && tabs[active.value] != null && controller.handleKey(event)) || super.dispatchKeyEvent(event)
 
     override fun onPause() {
-        if (tabs[active.value] != null) controller.onPause()
+        if (!libraryOpen && tabs[active.value] != null) controller.onPause()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
-        if (tabs[active.value] != null) controller.onResume()
+        if (!libraryOpen && tabs[active.value] != null) controller.onResume()
     }
 
     override fun onDestroy() {

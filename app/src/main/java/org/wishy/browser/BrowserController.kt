@@ -79,6 +79,7 @@ sealed interface PromptRequest {
 interface ActivityBridge {
     fun pickFiles(intent: Intent, onResult: (Array<Uri>?) -> Unit)
     fun requestPermissions(perms: Array<String>, onResult: (Boolean) -> Unit)
+    fun library()
     fun finishApp()
 }
 
@@ -100,10 +101,8 @@ class BrowserController(
 
 ) {
     val prefs = Prefs(activity.applicationContext, slot)
-    fun otherSiteLabel(): String {
-        val other = Prefs(activity.applicationContext, otherSlot()).homeUrl
-        return other?.let { Uri.parse(it).host } ?: "Set up site ${otherSlot() + 1}"
-    }
+    fun showLibrary() = bridge.library()
+    fun otherSiteLabel(): String = SiteDirectory(activity).site(otherSlot())?.name ?: "Choose a website"
     private val store = BookmarkStore(activity.applicationContext)
     val bookmarks: SnapshotStateList<Bookmark> = store.all().toMutableStateList()
     private val ui = Handler(Looper.getMainLooper())

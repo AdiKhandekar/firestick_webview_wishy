@@ -12,6 +12,10 @@ public class ManagerTest {
         assert m.select(m.alternate(), () -> -1, removed::add) == 50;
         assert m.alternate() == 2;
         assert m.select(m.alternate(), () -> -1, removed::add) == 60;
+        assert m.remove(2) == 60 && m.get(2) == null;
+        assert m.select(7, () -> 77, removed::add) == 77;
+        assert m.alternate() == 1 && m.get(1) == 50;
+        assert m.remove(1) == 50 && m.get(1) == null;
         assert ScrubClock.seconds(500)==0 && ScrubClock.seconds(1000)==1;
         assert ScrubClock.seconds(2000)==3 && ScrubClock.seconds(4000)==13;
         assert ScrubClock.seconds(5000)==18 && ScrubClock.seconds(10000)==68;
