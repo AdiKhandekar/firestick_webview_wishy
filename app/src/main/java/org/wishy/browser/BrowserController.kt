@@ -95,13 +95,14 @@ class BrowserController(
     private val bridge: ActivityBridge,
     val slot: Int = 0,
     private val firstCreated: Boolean = true,
+    val otherSlot: () -> Int = { if (slot == 0) 1 else 0 },
     val switchSite: () -> Unit = {},
 
 ) {
     val prefs = Prefs(activity.applicationContext, slot)
     fun otherSiteLabel(): String {
-        val other = Prefs(activity.applicationContext, 1 - slot).homeUrl
-        return other?.let { Uri.parse(it).host } ?: "Set up site ${2 - slot}"
+        val other = Prefs(activity.applicationContext, otherSlot()).homeUrl
+        return other?.let { Uri.parse(it).host } ?: "Set up site ${otherSlot() + 1}"
     }
     private val store = BookmarkStore(activity.applicationContext)
     val bookmarks: SnapshotStateList<Bookmark> = store.all().toMutableStateList()
@@ -245,6 +246,19 @@ class BrowserController(
     private var holdStartMs = 0L
     private var lastTickMs = 0L
     private var menuLong = false
+    private var awaitingTap = false
+    private val singleTap = Runnable {
+        awaitingTap = false
+        if (overlay == null && !atHome && !isFullScreen) togglePointer()
+    }
+    private fun cancelTap() {
+        ui.removeCallbacks(singleTap)
+        awaitingTap = false
+    }
+    fun leavePlayer() {
+        if (isFullScreen) chrome.onHideCustomView()
+        webRef?.evaluateJavascript("window.__streamySeek && window.__streamySeek('pauseAll')", null)
+    }
     private var hintsShown = false
 
     /** Short key-hint strip shown once after the first page loads. */
@@ -261,8 +275,15 @@ class BrowserController(
     /** The URL pill in the toolbar and the search pill on the home screen take this focus. */
     val urlFocus = FocusRequester()
 
+    private var idle by mutableStateOf(false)
+    private val hideIdle = Runnable { idle = true }
+    private fun wakePointer() {
+        idle = false
+        ui.removeCallbacks(hideIdle)
+        ui.postDelayed(hideIdle, 3000L)
+    }
     val pointerVisible: Boolean
-        get() = pointerOn && !atHome && !chromeFocused && !isFullScreen && overlay == null && prompt == null && !findOpen && promo == null && !addressOpen
+        get() = !idle && pointerOn && !atHome && !chromeFocused && !isFullScreen && overlay == null && prompt == null && !findOpen && promo == null && !addressOpen
 
     // ------------------------------------------------------------------
     // The WebView and every privacy switch it has
@@ -1406,6 +1427,21 @@ class BrowserController(
     private var lastSeekMs = 0L
 
     fun handleKey(event: KeyEvent): Boolean {
+        val key = event.keyCode
+        if (event.action == KeyEvent.ACTION_DOWN && key in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER) wakePointer()
+        if (overlay == null && prompt == null && !addressOpen && !atHome) {
+            val command = when (key) {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "toggle"
+                KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+                else -> null
+            }
+            if (command != null) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
+                    web.evaluateJavascript("window.__streamySeek && window.__streamySeek('$command')", null)
+                return true
+            }
+        }
         if (overlay == null && prompt == null && !addressOpen && !atHome) {
             val delta = when (event.keyCode) {
                 KeyEvent.KEYCODE_MEDIA_REWIND -> -10
@@ -1418,7 +1454,8 @@ class BrowserController(
                 if (event.action == KeyEvent.ACTION_DOWN &&
                     (event.repeatCount == 0 || event.eventTime - lastSeekMs >= 400L)) {
                     lastSeekMs = event.eventTime
-                    web.evaluateJavascript("window.__streamySeek && window.__streamySeek($delta)", null)
+                    val seconds = WebsiteManager.jump(event.eventTime - event.downTime) * (delta / 10)
+                    web.evaluateJavascript("window.__streamySeek && window.__streamySeek($seconds)", null)
                 }
                 return true
             }
@@ -1449,12 +1486,25 @@ class BrowserController(
             }
         }
         when (event.keyCode) {
-            // Tap MENU: pointer on/off (decided when the key is released). Hold MENU: open the menu.
             KeyEvent.KEYCODE_MENU -> {
                 if (down) {
-                    if (event.repeatCount == 0) menuLong = false
-                    else if (!menuLong) { menuLong = true; if (overlay == null) openPage(Page.MENU) }
-                } else if (!menuLong && overlay == null && !atHome) togglePointer()
+                    if (first) {
+                        menuLong = false
+                        ui.removeCallbacks(singleTap)
+                    } else if (!menuLong) {
+                        menuLong = true
+                        cancelTap()
+                        if (overlay == null) openPage(Page.MENU)
+                    }
+                } else if (event.isCanceled || menuLong || overlay != null) {
+                    cancelTap()
+                } else if (awaitingTap) {
+                    cancelTap()
+                    switchSite()
+                } else {
+                    awaitingTap = true
+                    ui.postDelayed(singleTap, 320L)
+                }
                 return true
             }
             KeyEvent.KEYCODE_BOOKMARK -> { if (first) openPage(Page.BOOKMARKS); return true }
@@ -1503,6 +1553,7 @@ class BrowserController(
     }
 
     fun togglePointer() {
+        wakePointer()
         pointerOn = !pointerOn
         stopCursor()
         if (pointerOn) notify(NoteKind.INFO, "Pointer on", "OK clicks. MENU switches it off.", Sym.AdsClick)
@@ -1622,7 +1673,7 @@ class BrowserController(
         if (event.action != KeyEvent.ACTION_DOWN) return false
         val js = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A ->
-                "var v=document.querySelector('video');if(v){v.paused?v.play():v.pause()}"
+                "window.__streamySeek && window.__streamySeek('toggle')"
             else -> return false
         }
         web.evaluateJavascript("(function(){$js})()", null)
@@ -1650,25 +1701,25 @@ class BrowserController(
         down.recycle(); up.recycle()
     }
 
-    fun onPause() { stopCursor(); webRef?.onPause() }
+    fun onPause() { cancelTap(); stopCursor(); webRef?.onPause() }
 
-    fun onResume() { webRef?.onResume() }
+    fun onResume() { wakePointer(); webRef?.onResume() }
 
-    fun onDestroy() {
+    fun onDestroy(evicted: Boolean = false) {
         stopCursor()
-        DownloadHub.listener = null
-        if (has(Opt.WIPE_EXIT)) DownloadHub.wipeIfIdle()
+        if (!evicted) DownloadHub.listener = null
+        if (!evicted && has(Opt.WIPE_EXIT)) DownloadHub.wipeIfIdle()
         ui.removeCallbacksAndMessages(null)
         fileCb?.onReceiveValue(null); fileCb = null
         customView?.let { (it.parent as? ViewGroup)?.removeView(it) }
         webRef?.let {
             runCatching {
                 it.stopLoading()
-                if (has(Opt.WIPE_EXIT)) { it.clearCache(true); it.clearHistory(); it.clearFormData() }
+                if (!evicted && has(Opt.WIPE_EXIT)) { it.clearCache(true); it.clearHistory(); it.clearFormData() }
                 (it.parent as? ViewGroup)?.removeView(it); it.destroy()
             }
         }
-        wipePrivateData()
+        if (!evicted) wipePrivateData()
         webRef = null
     }
 

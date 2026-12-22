@@ -12,11 +12,11 @@ android {
     compileSdkMinor = 1
 
     defaultConfig {
-        applicationId = "com.adikhandekar.streamy.v31"
+        applicationId = "com.adikhandekar.streamy.tv"
         minSdk = 24          // system WebView needs no engine, so older TV boxes work too
         targetSdk = 36
-        versionCode = 13
-        versionName = "4.3.1"
+        versionCode = 32000 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionName = "3.2"
         // English only: fewer strings and resources in the APK.
         androidResources.localeFilters += "en"
     }
@@ -25,7 +25,7 @@ android {
 
     // Release signing. Set these (environment or gradle.properties) to sign with your own key:
     //   WISHY_KEYSTORE (path to the .jks), WISHY_KEYSTORE_PASSWORD, WISHY_KEY_ALIAS, WISHY_KEY_PASSWORD
-    // Without them the build falls back to the debug key, so local builds still work.
+    // Without credentials a release remains unsigned.
     fun setting(name: String): String? = System.getenv(name) ?: providers.gradleProperty(name).orNull
     signingConfigs {
         val keystorePath = setting("WISHY_KEYSTORE") ?: rootProject.file("wishy.jks").absolutePath
@@ -34,7 +34,7 @@ android {
             val storePass = setting("WISHY_KEYSTORE_PASSWORD")
             val keyPass = setting("WISHY_KEY_PASSWORD")
             // Only define the release config when real credentials are supplied;
-            // otherwise the build falls back to the debug key below.
+            // never substitute an ephemeral debug key.
             if (storePass != null && keyPass != null) {
                 create("release") {
                     storeFile = ksFile
@@ -49,7 +49,7 @@ android {
     // Minified and shrunk release build for maximum stability and minimal size
     buildTypes {
         release {
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -124,7 +124,7 @@ tasks.matching { it.name == "assembleDebug" || it.name == "assembleRelease" }.co
         apkDir.get().asFile.walkTopDown().filter { it.isFile && it.extension == "apk" }
             .forEach {
                 it.copyTo(File(out, it.name), overwrite = true)
-                it.copyTo(File(distDir.asFile, "Streamy-V3.1-" + it.name.removePrefix("app-")), overwrite = true)
+                it.copyTo(File(distDir.asFile, "Streamy-" + it.name.removePrefix("app-")), overwrite = true)
             }
     }
 }

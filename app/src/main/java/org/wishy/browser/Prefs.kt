@@ -10,7 +10,7 @@ class Prefs(context: Context, slot: Int = 0) {
     private val appCtx = context.applicationContext
     private val sp = context.getSharedPreferences("wishy_prefs", Context.MODE_PRIVATE)
 
-    private val suffix = if (slot == 0) "" else "_second"
+    private val suffix = when (slot) { 0 -> ""; 1 -> "_second"; else -> "_site_$slot" }
     var homeUrl: String?
         get() = sp.getString("home_url" + suffix, null)
         set(value) = sp.edit().putString("home_url" + suffix, value).apply()

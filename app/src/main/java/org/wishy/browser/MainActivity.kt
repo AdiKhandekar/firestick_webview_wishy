@@ -23,28 +23,30 @@ import org.wishy.browser.ui.WishyApp
  */
 class MainActivity : ComponentActivity(), ActivityBridge {
 
-    private val tabs = arrayOfNulls<BrowserController>(2)
+    private val tabs = WebsiteManager<BrowserController>()
     private val active = androidx.compose.runtime.mutableStateOf(0)
     private val controller: BrowserController get() = checkNotNull(tabs[active.value])
 
     private fun select(slot: Int, target: String? = null) {
         val old = tabs[active.value]
         if (old != null && old.slot != slot) {
-            if (old.isFullScreen) old.handleBack()
+            old.leavePlayer()
             old.closeAll()
             old.onPause()
         }
         val existing = tabs[slot]
-        val next = existing ?: BrowserController(this, this, slot, old == null) {
-            select(1 - slot)
-        }.also { tabs[slot] = it }
+        val next = tabs.select(slot, {
+            BrowserController(this, this, slot, old == null, { tabs.alternate() }) {
+                select(tabs.alternate())
+            }
+        }, { it.onDestroy(evicted = true) })
         active.value = slot
         if (target != null) next.loadUri(target)
         else if (existing == null) next.loadUri(next.launchTarget())
         if (old != null && old !== next) next.onResume()
     }
 
-    private fun slotFor(i: Intent): Int = if (i.getIntExtra("slot", 1) == 2) 1 else 0
+    private fun slotFor(i: Intent): Int = i.getIntExtra("slot", 1).coerceAtLeast(1) - 1
 
     private var filesCallback: ((Array<Uri>?) -> Unit)? = null
     private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -85,7 +87,7 @@ class MainActivity : ComponentActivity(), ActivityBridge {
         select(slotFor(intent), viewIntentUrl(intent))
         ExitReport.take()?.let { controller.notify(NoteKind.WARNING, "Last session ended unexpectedly", it, Sym.Refresh, 12_000L) }
         // Android tells the app when memory is short; the controller drops its page previews.
-        addOnTrimMemoryListener { level -> tabs.forEach { it?.onTrimMemory(level) } }
+        addOnTrimMemoryListener { level -> tabs.each { it.onTrimMemory(level) } }
 
         setContent {
             val view = LocalView.current
@@ -123,7 +125,7 @@ class MainActivity : ComponentActivity(), ActivityBridge {
     }
 
     override fun onDestroy() {
-        tabs.forEach { it?.onDestroy() }
+        tabs.each { it.onDestroy() }
         super.onDestroy()
     }
 }

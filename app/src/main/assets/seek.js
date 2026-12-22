@@ -1,7 +1,13 @@
 (() => {
   if (window.__streamySeek) return;
   function seek(delta) {
-    if (delta !== 10 && delta !== -10) return;
+    if (delta === 'pauseAll') {
+      for (const el of document.querySelectorAll('video,audio')) el.pause();
+      for (const f of document.querySelectorAll('iframe'))
+        f.contentWindow?.postMessage({streamySeekSeconds:delta}, '*');
+      return;
+    }
+    if (![10,-10,30,-30,60,-60,'play','pause','toggle'].includes(delta)) return;
     const full = document.fullscreenElement;
     let best = null, score = 0;
     for (const el of document.querySelectorAll('video,iframe')) {
@@ -18,6 +24,11 @@
     if (!best) return;
     if (best.tagName === 'IFRAME') {
       best.contentWindow?.postMessage({streamySeekSeconds:delta}, '*');
+      return;
+    }
+    if (typeof delta === 'string') {
+      if (delta === 'pause' || (delta === 'toggle' && !best.paused)) best.pause();
+      else best.play().catch(() => {});
       return;
     }
     let start = 0, end = best.duration;
