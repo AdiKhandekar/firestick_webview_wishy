@@ -236,7 +236,6 @@ class BrowserController(
     private val heldKeys = LinkedHashSet<Int>()
     private var holdStartMs = 0L
     private var lastTickMs = 0L
-    private var exitArmed = false
     private var menuLong = false
     private var hintsShown = false
 
@@ -497,7 +496,6 @@ class BrowserController(
 
     fun open(input: String) {
         if (input.isBlank()) return
-        exitArmed = false
         addressOpen = false
         stack.clear()
         loadUri(resolveInput(input))
@@ -505,7 +503,6 @@ class BrowserController(
     }
 
     fun goHome() {
-        exitArmed = false
         stack.clear()
         loadUri(homeTarget())
     }
@@ -954,10 +951,10 @@ class BrowserController(
             stack.isNotEmpty() -> popPage()
             hideBar && barRevealed -> { barRevealed = false; focusPage() }
             isFullScreen -> chrome.onHideCustomView()
-            atHome -> if (exitArmed) bridge.finishApp() else { exitArmed = true; notify(NoteKind.INFO, "Press Back again to exit", null, Sym.Close, 2600L) }
-            chromeFocused -> if (exitArmed) bridge.finishApp() else focusPage()
+            atHome || homeUrl?.let { it.trimEnd('/') == url.trimEnd('/') } == true -> bridge.finishApp()
+            chromeFocused -> focusPage()
             canGoBack -> web.goBack()
-            else -> { exitArmed = true; focusToolbar(); notify(NoteKind.INFO, "Press Back again to exit", null, Sym.Close, 2600L) }
+            else -> bridge.finishApp()
         }
     }
 
