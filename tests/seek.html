@@ -24,6 +24,11 @@ __streamySeek('freeze');__streamySeek('cancel');check(53);
 if(v.paused)throw Error('cancel');
 __streamySeek('pauseAll');if(!v.paused)throw Error('pause');
 v.currentTime=100;
+Object.defineProperty(v,'seekable',{value:{length:1,start:()=>0,end:()=>100}});
+__streamySeek({resume:63,duration:180});check(100);
+__streamySeek({resume:63,duration:100});check(63);
+__streamySeek({resume:125,duration:100});check(63);
+v.currentTime=100;
 v.hidden=true;
 const frame=document.createElement('iframe');
 frame.onload=()=>{

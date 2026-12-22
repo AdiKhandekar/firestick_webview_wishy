@@ -39,10 +39,20 @@ private val navy = Color(0xFF0A1426)
 }
 
 @Composable internal fun SiteLibrary(dir: SiteDirectory, live: (Int) -> Boolean,
-    open: (Int) -> Unit, invalidate: (Int) -> Unit, back: () -> Unit) {
+    open: (Int) -> Unit, invalidate: (Int) -> Unit, resume: (Watch) -> Unit, refresh: () -> Unit, back: () -> Unit) {
     var sites by remember { mutableStateOf(dir.sites()) }
     var startup by remember { mutableIntStateOf(dir.startup) }
     var editing by remember { mutableStateOf<SavedSite?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var privateMode by remember { mutableStateOf(dir.privateMode) }
+    var history by remember { mutableStateOf<List<Watch>>(emptyList()) }
+    var chosen by remember { mutableStateOf<Watch?>(null) }
+    var clear by remember { mutableStateOf(false) }
+    LaunchedEffect(sites,privateMode,editing) {
+        if (!privateMode) history = PlaybackHistory.recent(context).filter { w ->
+            sites.any { it.id == w.slot && dir.remembers(it.id,it.url) && StreamySite.sameOrigin(it.url,w.page) }
+        }
+    }
     val add = remember { FocusRequester() }
     val first = remember { FocusRequester() }
     BackHandler(onBack = back)
@@ -51,6 +61,11 @@ private val navy = Color(0xFF0A1426)
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Streamy", Modifier.weight(1f), color=mint, fontWeight=FontWeight.Bold,fontSize=30.sp)
+                Tile(Modifier, {
+                    privateMode = !privateMode
+                    dir.privateMode = privateMode
+                    refresh()
+                }) { Text(if(privateMode) "Private · On" else "Private · Off",color=if(privateMode) mint else Color.White) }
                 val mode = if (startup == -2) "Last site" else sites.find { it.id == startup }?.name ?: "Library"
                 Tile(Modifier.widthIn(max=280.dp), {
                     val options = listOf(-1,-2) + sites.map { it.id }
@@ -61,9 +76,30 @@ private val navy = Color(0xFF0A1426)
                     Text("+  Add site",color=mint,fontWeight=FontWeight.Bold)
                 }
             }
-            Text(if (sites.isEmpty()) "Add a website to get started" else "My websites   /   Most recent first",
-                color=muted,fontSize=16.sp)
+
             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                if (!privateMode && history.isNotEmpty()) {
+                    item {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Text("Continue watching",Modifier.weight(1f),color=mint,fontSize=19.sp)
+                            TextButton(onClick={clear=true}) { Text("Clear history") }
+                        }
+                    }
+                    item { androidx.compose.foundation.lazy.LazyRow(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    items(history,key={it.key}) { w ->
+                        Tile(Modifier.width(310.dp),
+                            {chosen=w}) {
+                            Column(Modifier.weight(1f)) {
+                                Text(w.title,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                Text(sites.find { it.id==w.slot }?.name.orEmpty()+"   ·   "+w.stamp(w.seconds)+" / "+w.stamp(w.duration),color=muted,fontSize=13.sp)
+                                Spacer(Modifier.height(6.dp))
+                                LinearProgressIndicator(progress={w.seconds.toFloat()/w.duration},modifier=Modifier.fillMaxWidth(),color=mint)
+                            }
+                        }
+                    }
+                    } }
+                }
+                item { Text(if(sites.isEmpty()) "Add a website to get started" else "My websites   /   Most recent first",color=muted) }
                 items(sites,key={it.id}) { site ->
                     Row(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
                         Tile(Modifier.weight(1f).then(if (site == sites.firstOrNull()) Modifier.focusRequester(first) else Modifier),
@@ -86,11 +122,24 @@ private val navy = Color(0xFF0A1426)
             Text("Select Startup to cycle choices   ·   Hold Menu while browsing for My websites",color=muted,fontSize=13.sp)
         }
         LaunchedEffect(Unit) { if(sites.isEmpty()) add.requestFocus() else first.requestFocus() }
+        if (clear) AlertDialog(onDismissRequest={clear=false},title={Text("Clear playback history for all sites?")},
+            confirmButton={Button(onClick={PlaybackHistory.clear(context);history=emptyList();clear=false}){Text("Clear")}},
+            dismissButton={TextButton(onClick={clear=false}){Text("Cancel")}})
+        chosen?.let { w ->
+            AlertDialog(onDismissRequest={chosen=null},title={Text(w.title,maxLines=2,overflow=TextOverflow.Ellipsis)},
+                text={Text("Continue at "+w.stamp(w.seconds)+"? If needed, start the player within one minute.")},
+                confirmButton={Button(onClick={chosen=null;resume(w)}){Text("Resume")}},
+                dismissButton={Row {
+                    TextButton(onClick={PlaybackHistory.remove(context,w);history=history-w;chosen=null}){Text("Remove")}
+                    TextButton(onClick={PlaybackHistory.remove(context,w);chosen=null;resume(w.copy(seconds=0))}){Text("Start over")}
+                }})
+        }
         editing?.let { site ->
-            SiteEditor(site, { editing=null }, { name,url ->
+            SiteEditor(site, dir.remembers(site.id,site.url), { editing=null }, { name,url,enabled ->
                 val id = if(site.id>=0) site.id else generateSequence(0){it+1}.first { !live(it) && dir.site(it)==null }
-                if(site.url!=url) invalidate(id)
+                if(site.url!=url || enabled!=dir.remembers(id,url)) invalidate(id)
                 dir.save(id,name,url)
+                dir.configure(id,enabled)
                 sites=dir.sites()
                 editing=null
             }, {
@@ -104,9 +153,12 @@ private val navy = Color(0xFF0A1426)
     }
 }
 
-@Composable private fun SiteEditor(site:SavedSite, dismiss:()->Unit, save:(String,String)->Unit, remove:()->Unit) {
+@Composable private fun SiteEditor(site:SavedSite, initial:Boolean, dismiss:()->Unit, save:(String,String,Boolean)->Unit, remove:()->Unit) {
     var name by remember { mutableStateOf(site.name) }
     var url by remember { mutableStateOf(site.url) }
+    var manual by remember { mutableStateOf<Boolean?>(null) }
+    val target=if("://" in url) url.trim() else "https://"+url.trim()
+    val enabled=manual ?: if (site.url==target) initial else historyDefault(target)
     var deleting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest=dismiss,
@@ -116,15 +168,15 @@ private val navy = Color(0xFF0A1426)
             else Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name,{name=it.take(40)},label={Text("Display name (optional)")},singleLine=true)
                 OutlinedTextField(url,{url=it;error=false},label={Text("Website address")},singleLine=true,isError=error)
+                TextButton(onClick={manual=!enabled}) { Text(if(enabled) "Playback history · On" else "Playback history · Off") }
+                if(initial && !enabled) Text("Saving clears this site's playback history.",color=muted)
                 if(error) Text("Enter a valid web address",color=MaterialTheme.colorScheme.error)
                 if(site.id>=0) TextButton(onClick={deleting=true}) { Text("Remove site") }
             }
         },
         confirmButton={Button(onClick={
             if(deleting) remove() else {
-                val raw=url.trim()
-                val target=if("://" in raw) raw else "https://$raw"
-                if(StreamySite.canSave(target)) save(name,target) else error=true
+                if(StreamySite.canSave(target)) save(name,target,enabled) else error=true
             }
         }) {Text(if(deleting) "Remove" else "Save")}},
         dismissButton={TextButton(onClick=dismiss){Text("Cancel")}})

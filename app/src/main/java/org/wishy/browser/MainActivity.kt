@@ -121,7 +121,13 @@ class MainActivity : ComponentActivity(), ActivityBridge {
 
         setContent {
             if (libraryOpen) {
-                SiteLibrary(directory, { tabs[it] != null }, { select(it) }, ::invalidateSite) {
+                SiteLibrary(directory, { tabs[it] != null }, { select(it) }, ::invalidateSite,
+                    { saved ->
+                        select(saved.slot)
+                        controller.resumeWatch(saved)
+                    }, {
+                        tabs.each { it.refreshHistory() }
+                    }) {
                     if (tabs[active.value] != null) select(active.value) else finish()
                 }
                 return@setContent

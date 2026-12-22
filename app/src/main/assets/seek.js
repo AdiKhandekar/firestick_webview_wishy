@@ -44,7 +44,8 @@
         f.contentWindow?.postMessage({streamySeekSeconds:delta}, '*');
       return;
     }
-    if (![10,-10,'freeze','play','pause','toggle'].includes(delta)) return;
+    const restoring = Number.isFinite(delta?.resume) && Number.isFinite(delta?.duration);
+    if (!restoring && ![10,-10,'freeze','play','pause','toggle'].includes(delta)) return;
     const full = document.fullscreenElement;
     let best = null, score = 0;
     for (const el of document.querySelectorAll('video,iframe')) {
@@ -62,6 +63,17 @@
     if (best.tagName === 'IFRAME') {
       if (delta === 'freeze') child = best.contentWindow;
       best.contentWindow?.postMessage({streamySeekSeconds:delta}, '*');
+      return;
+    }
+    if (restoring) {
+      if (Math.abs(best.duration - delta.duration) > 1 || !Number.isFinite(best.duration)) return;
+      for (let i=0; i<best.seekable.length; i++) {
+        if (delta.resume >= best.seekable.start(i) && delta.resume <= best.seekable.end(i)) {
+          best.currentTime = delta.resume;
+          console.info('StreamyRestored:' + delta.resume);
+          break;
+        }
+      }
       return;
     }
     if (typeof delta === 'string' && delta !== 'freeze') {

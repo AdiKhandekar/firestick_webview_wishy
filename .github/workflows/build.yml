@@ -35,6 +35,10 @@ jobs:
         run: |
           google-chrome --headless --disable-gpu --virtual-time-budget=3000 --dump-dom "file://$PWD/tests/seek.html" > /tmp/seek.html
           grep -q '<title>PASS</title>' /tmp/seek.html
+      - name: Check video history eligibility
+        run: |
+          google-chrome --headless --disable-gpu --dump-dom "file://$PWD/tests/history.html" > /tmp/history.html
+          grep -q '<title>PASS</title>' /tmp/history.html
       - name: Check tab retention and acceleration
         run: |
           javac -d "$RUNNER_TEMP" app/src/main/java/org/wishy/browser/WebsiteManager.java app/src/main/java/org/wishy/browser/ScrubClock.java tests/ManagerTest.java

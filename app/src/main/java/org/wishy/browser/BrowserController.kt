@@ -411,7 +411,7 @@ class BrowserController(
         runCatching { wishyDocScript?.remove() }
         docScript = null; adDocScript = null; wishyDocScript = null
         // The pointer/D-pad helper is registered once for every page instead of being sent three times per page load.
-        if (wishyJs.isNotEmpty() && docStartOk) wishyDocScript = runCatching { WebViewCompat.addDocumentStartJavaScript(w, seekJs + "\n;" + wishyJs, setOf("*")) }.getOrNull()
+        if (wishyJs.isNotEmpty() && docStartOk) wishyDocScript = runCatching { WebViewCompat.addDocumentStartJavaScript(w, mediaScripts() + "\n;" + wishyJs, setOf("*")) }.getOrNull()
         val js = privacyScript()
         if (js.isNotEmpty() && docStartOk) docScript = runCatching { WebViewCompat.addDocumentStartJavaScript(w, js, setOf("*")) }.getOrNull()
         val ads = adScript()
@@ -441,6 +441,7 @@ class BrowserController(
 
     /** The "fire button": cookies, storage, cache, history, form data and previews are erased now, then Home opens. */
     fun clearBrowsingData() {
+        PlaybackHistory.clear(activity)
         wipePrivateData(force = true)
         runCatching { web.clearCache(true); web.clearHistory(); web.clearFormData() }
         thumbs.clear(includeBookmarks = false)
@@ -507,12 +508,12 @@ class BrowserController(
 
     fun launchTarget(): String {
         val home = homeTarget()
-        if (has(Opt.WIPE_EXIT)) return home
+        if (directory.privateMode || has(Opt.WIPE_EXIT)) return home
         return prefs.lastSitePage?.takeIf { StreamySite.sameOrigin(home, it) } ?: home
     }
 
     private fun rememberSitePage(page: String) {
-        if (has(Opt.WIPE_EXIT) || homeUrl == null) return
+        if (directory.privateMode || has(Opt.WIPE_EXIT) || homeUrl == null) return
         if (StreamySite.sameOrigin(homeUrl, page) && page != prefs.lastSitePage) {
             prefs.lastSitePage = page
         }
@@ -773,11 +774,17 @@ class BrowserController(
             return
         }
         prefs.lastSitePage = null
+        if (!StreamySite.sameOrigin(homeUrl,url)) {
+            directory.configure(slot,historyDefault(url))
+            PlaybackHistory.forget(activity,slot)
+        }
         prefs.homeUrl = url; homeUrl = url
+        applyOpts(web)
+        if (recording()) web.evaluateJavascript(historyJs,null)
         notify(NoteKind.SUCCESS, "Home page saved", hostOf(url), Sym.Home)
     }
 
-    fun clearHomePage() { prefs.lastSitePage = null; prefs.homeUrl = null; homeUrl = null; notify(NoteKind.INFO, "Home page reset", "Back to the start screen", Sym.Home) }
+    fun clearHomePage() { PlaybackHistory.forget(activity,slot); prefs.lastSitePage = null; prefs.homeUrl = null; homeUrl = null; notify(NoteKind.INFO, "Home page reset", "Back to the start screen", Sym.Home) }
 
     fun toggleDesktopMode() {
         val on = !desktopMode
@@ -1097,6 +1104,65 @@ class BrowserController(
     }
 
     /** Pointer snapping, D-pad link navigation, ad-frame cleanup and the YouTube ad skipper (assets/wishy.js). */
+    private val directory = SiteDirectory(activity)
+    private val historyJs by lazy { activity.assets.open("history.js").bufferedReader().use { it.readText() } }
+    private fun recording() = !directory.privateMode && homeUrl?.let { directory.remembers(slot,it) } == true
+    private fun mediaScripts() = if (recording()) seekJs + "\n;" + historyJs else seekJs
+    private var pendingWatch: Watch? = null
+    private var restoreAttempts = 0
+    private var lastWrite = 0L
+    private val watchPattern = Regex("StreamyWatch:([0-9]{1,5}):([0-9]{1,5})")
+    private val restore = object : Runnable {
+        override fun run() {
+            val saved = pendingWatch ?: return
+            if (++restoreAttempts > 60) {
+                pendingWatch = null
+                notify(NoteKind.INFO,"Could not resume automatically","Saved position " + saved.stamp(saved.seconds))
+                return
+            }
+            if (url == saved.page && !loading && recording()) {
+                webRef?.evaluateJavascript("window.__streamySeek && window.__streamySeek({resume:${saved.seconds},duration:${saved.duration}})", null)
+            }
+            ui.postDelayed(this, 1000)
+        }
+    }
+
+    internal fun refreshHistory() {
+        applyOpts(web)
+        if (recording()) web.evaluateJavascript(historyJs,null)
+    }
+
+    internal fun resumeWatch(saved:Watch) {
+        if (!recording() || !StreamySite.sameOrigin(homeUrl,saved.page)) return
+        ui.removeCallbacks(restore)
+        pendingWatch = saved
+        restoreAttempts = 0
+        if(url != saved.page) loadUri(saved.page)
+        ui.postDelayed(restore,400)
+    }
+
+    private fun checkpoint(message:String) {
+        if (!message.startsWith("Streamy") || message.length > 48) return
+        val pending = pendingWatch
+        if (pending != null) {
+            if (message == "StreamyRestored:" + pending.seconds && url == pending.page) {
+                ui.removeCallbacks(restore)
+                pendingWatch = null
+            }
+            return
+        }
+        val match = watchPattern.matchEntire(message) ?: return
+        val pos = match.groupValues[1].toInt()
+        val duration = match.groupValues[2].toInt()
+        if (duration !in 120..86400 || pos !in 60..duration || !recording()) return
+        val page = webRef?.url ?: return
+        if (!StreamySite.sameOrigin(homeUrl,page) || page.length > 2048) return
+        val now = SystemClock.elapsedRealtime()
+        if (now-lastWrite < 800 && pos < duration*0.95) return
+        lastWrite = now
+        PlaybackHistory.record(activity,Watch(slot,page,title.ifBlank { hostOf(page) }.take(140),pos,duration))
+    }
+
     private val seekJs by lazy { activity.assets.open("seek.js").bufferedReader().use { it.readText() } }
     private val wishyJs: String by lazy { runCatching { activity.assets.open("wishy.js").bufferedReader().use { it.readText() } }.getOrDefault("") }
 
@@ -1106,7 +1172,7 @@ class BrowserController(
         // Without document-start scripts the helper and the privacy layer run as early as they can (each guards against running twice).
         if (chatScript == null && has(Opt.HIDE_CHAT)) view.evaluateJavascript(chatJs, null)
         if (!docStartOk) {
-            view.evaluateJavascript(seekJs, null)
+            view.evaluateJavascript(mediaScripts(), null)
             view.evaluateJavascript(wishyJs, null)
             privacyScript().let { if (it.isNotEmpty()) view.evaluateJavascript(it, null) }
             adScript().let { if (it.isNotEmpty()) view.evaluateJavascript(it, null) }
@@ -1122,7 +1188,10 @@ class BrowserController(
             updateRecentTitle()
         }
 
-        override fun onConsoleMessage(m: ConsoleMessage?): Boolean = true
+        override fun onConsoleMessage(m: ConsoleMessage?): Boolean {
+            m?.message()?.let { checkpoint(it) }
+            return true
+        }
 
         override fun getDefaultVideoPoster(): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
 
@@ -1697,7 +1766,7 @@ class BrowserController(
         down.recycle(); up.recycle()
     }
 
-    fun onPause() { scrubber.cancel(false); cancelTap(); stopCursor(); webRef?.onPause() }
+    fun onPause() { ui.removeCallbacks(restore); pendingWatch = null; scrubber.cancel(false); cancelTap(); stopCursor(); webRef?.onPause() }
 
     fun onResume() { wakePointer(); webRef?.onResume() }
 
