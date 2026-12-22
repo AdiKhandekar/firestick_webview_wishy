@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ streamy-v3 ]
+    branches: [ streamy-v3-1 ]
   pull_request:
   workflow_dispatch:
 
@@ -26,9 +26,13 @@ jobs:
         run: |
           google-chrome --headless --disable-gpu --dump-dom "file://$PWD/tests/chat.html" > /tmp/result.html
           grep -q '<title>PASS</title>' /tmp/result.html
+      - name: Test seeking in Chrome
+        run: |
+          google-chrome --headless --disable-gpu --virtual-time-budget=3000 --dump-dom "file://$PWD/tests/seek.html" > /tmp/seek.html
+          grep -q '<title>PASS</title>' /tmp/seek.html
       - run: ./gradlew --no-daemon assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: Streamy-V3
-          path: dist/Streamy-V3-release.apk
+          name: Streamy-V3.1
+          path: dist/Streamy-V3.1-release.apk
           if-no-files-found: error

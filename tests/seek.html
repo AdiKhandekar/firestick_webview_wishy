@@ -1,0 +1,27 @@
+<!doctype html><title>FAIL</title>
+<script src="../app/src/main/assets/seek.js"></script>
+<video></video>
+<script>
+function mock(v){
+  Object.defineProperties(v,{readyState:{value:4},duration:{value:100},currentTime:{value:45,writable:true},paused:{value:true}});
+}
+const v=document.querySelector('video');
+mock(v);
+function check(n){if(v.currentTime!==n)throw Error('unexpected seek');}
+__streamySeek(10);check(55);
+__streamySeek(-10);check(45);
+v.currentTime=3;__streamySeek(-10);check(0);
+v.currentTime=96;__streamySeek(10);check(100);
+v.hidden=true;
+const frame=document.createElement('iframe');
+frame.onload=()=>{
+  const child=frame.contentDocument.querySelector('video');
+  mock(child);
+  frame.contentWindow.addEventListener('message',()=>{
+    if(child.currentTime===55 && v.currentTime===100)document.title='PASS';
+  });
+  __streamySeek(10);
+};
+frame.srcdoc='<video></video><script src="../app/src/main/assets/seek.js"><\/script>';
+document.body.appendChild(frame);
+</script>

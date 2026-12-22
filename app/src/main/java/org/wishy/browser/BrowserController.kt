@@ -391,7 +391,7 @@ class BrowserController(
         runCatching { wishyDocScript?.remove() }
         docScript = null; adDocScript = null; wishyDocScript = null
         // The pointer/D-pad helper is registered once for every page instead of being sent three times per page load.
-        if (wishyJs.isNotEmpty() && docStartOk) wishyDocScript = runCatching { WebViewCompat.addDocumentStartJavaScript(w, wishyJs, setOf("*")) }.getOrNull()
+        if (wishyJs.isNotEmpty() && docStartOk) wishyDocScript = runCatching { WebViewCompat.addDocumentStartJavaScript(w, seekJs + "\n;" + wishyJs, setOf("*")) }.getOrNull()
         val js = privacyScript()
         if (js.isNotEmpty() && docStartOk) docScript = runCatching { WebViewCompat.addDocumentStartJavaScript(w, js, setOf("*")) }.getOrNull()
         val ads = adScript()
@@ -1076,6 +1076,7 @@ class BrowserController(
     }
 
     /** Pointer snapping, D-pad link navigation, ad-frame cleanup and the YouTube ad skipper (assets/wishy.js). */
+    private val seekJs by lazy { activity.assets.open("seek.js").bufferedReader().use { it.readText() } }
     private val wishyJs: String by lazy { runCatching { activity.assets.open("wishy.js").bufferedReader().use { it.readText() } }.getOrDefault("") }
 
     private fun inject(view: WebView) {
@@ -1084,6 +1085,7 @@ class BrowserController(
         // Without document-start scripts the helper and the privacy layer run as early as they can (each guards against running twice).
         if (chatScript == null && has(Opt.HIDE_CHAT)) view.evaluateJavascript(chatJs, null)
         if (!docStartOk) {
+            view.evaluateJavascript(seekJs, null)
             view.evaluateJavascript(wishyJs, null)
             privacyScript().let { if (it.isNotEmpty()) view.evaluateJavascript(it, null) }
             adScript().let { if (it.isNotEmpty()) view.evaluateJavascript(it, null) }
@@ -1401,7 +1403,26 @@ class BrowserController(
     /** True while Compose should own the keys: a page/menu/dialog is open, the home screen is showing, or the toolbar has focus. */
     private val uiOwnsKeys: Boolean get() = overlay != null || prompt != null || atHome || chromeFocused || findOpen || promo != null || addressOpen
 
+    private var lastSeekMs = 0L
+
     fun handleKey(event: KeyEvent): Boolean {
+        if (overlay == null && prompt == null && !addressOpen && !atHome) {
+            val delta = when (event.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_REWIND -> -10
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> 10
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (isFullScreen) -10 else 0
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (isFullScreen) 10 else 0
+                else -> 0
+            }
+            if (delta != 0) {
+                if (event.action == KeyEvent.ACTION_DOWN &&
+                    (event.repeatCount == 0 || event.eventTime - lastSeekMs >= 400L)) {
+                    lastSeekMs = event.eventTime
+                    web.evaluateJavascript("window.__streamySeek && window.__streamySeek($delta)", null)
+                }
+                return true
+            }
+        }
         val down = event.action == KeyEvent.ACTION_DOWN
         val first = down && event.repeatCount == 0
         if (!down && heldKeys.remove(event.keyCode)) {
@@ -1602,8 +1623,6 @@ class BrowserController(
         val js = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A ->
                 "var v=document.querySelector('video');if(v){v.paused?v.play():v.pause()}"
-            KeyEvent.KEYCODE_DPAD_LEFT -> "var v=document.querySelector('video');if(v)v.currentTime-=10"
-            KeyEvent.KEYCODE_DPAD_RIGHT -> "var v=document.querySelector('video');if(v)v.currentTime+=10"
             else -> return false
         }
         web.evaluateJavascript("(function(){$js})()", null)
