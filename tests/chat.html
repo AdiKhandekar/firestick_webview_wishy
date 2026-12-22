@@ -1,0 +1,25 @@
+<!doctype html>
+<title>FAIL</title>
+<meta http-equiv="Content-Security-Policy" content="frame-src 'none'">
+<script src="../app/src/main/assets/streamy-chat.js"></script>
+<main style="display:flex;width:1000px">
+<section style="flex:1"></section>
+<div class="w-full lg:w-[400px] xl:w-[450px] max-lg:landscape:w-[350px] h-[40vh] lg:h-full max-lg:landscape:h-full shrink-0 border-l border-white/5" style="width:400px"><iframe src="https://bantertalks.com/c/sample-08" class="w-full h-full" frameborder="0" title="Live Chat"></iframe></div>
+</main>
+<script>
+const frame=document.querySelector('iframe');
+function check(width) {
+  if(document.querySelector('section').offsetWidth!==width) throw Error('Unexpected width');
+}
+check(1000);
+frame.src="https://bantertalks.com/c/sample-09";
+check(1000);
+frame.title='Player';
+check(600);
+frame.title='Live Chat';
+frame.parentElement.appendChild(document.createElement('video'));
+check(600);
+frame.src="https://other.invalid/c/test";
+if(getComputedStyle(frame).display==='none') throw Error('Unrelated iframe hidden');
+document.title='PASS';
+</script>

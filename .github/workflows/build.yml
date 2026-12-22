@@ -22,6 +22,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Check chat filtering in Chrome
+        run: |
+          google-chrome --headless --disable-gpu --dump-dom "file://$PWD/tests/chat.html" > /tmp/result.html
+          grep -q '<title>PASS</title>' /tmp/result.html
       - run: ./gradlew --no-daemon assembleRelease
       - uses: actions/upload-artifact@v4
         with:
