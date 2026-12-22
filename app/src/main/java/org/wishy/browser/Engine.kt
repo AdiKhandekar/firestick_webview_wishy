@@ -114,7 +114,8 @@ enum class Opt(val key: String, val group: String, val title: String, val desc: 
     COOKIE_BANNERS("banners", "Blocking", "Hide cookie pop-ups", "Hides common consent banners and unlocks scrolling"),
     YOUTUBE_ADS("youtube_ads", "Blocking", "Block YouTube ads", "Removes video, feed and banner ads on YouTube, and clicks through any that slip by"),
     AD_COSMETIC("hide_ads", "Blocking", "Hide ad spaces", "Removes empty ad boxes and keeps pages working when their ads are blocked"),
-    POPUPS("popups", "Blocking", "Block pop-ups", "New windows open only when you click"),
+    POPUPS("popups", "Blocking", "Block pop-ups", "Reject new windows even after a click"),
+    STAY_SITE("stay_site", "Blocking", "Stay on site", "Block page links and redirects to another origin. Embedded videos can still load."),
     AUTOPLAY("autoplay", "Blocking", "Block autoplay", "Video and audio start only after you press OK"),
     THIRD_PARTY_COOKIES("tp_cookies", "Tracking", "Block third-party cookies", "Stops sites following you across other sites"),
     CLEAN_LINKS("clean_links", "Tracking", "Clean tracking links", "Removes utm_, fbclid, gclid and similar parameters"),
@@ -141,7 +142,7 @@ enum class Opt(val key: String, val group: String, val title: String, val desc: 
             YOUTUBE_ADS -> Sym.SmartDisplay
             AD_COSMETIC -> Sym.AdsClick
             WEBRTC -> Sym.WifiOff
-            POPUPS -> Sym.Block
+            POPUPS, STAY_SITE -> Sym.Block
             AUTOPLAY -> Sym.PlayArrow
             THIRD_PARTY_COOKIES -> Sym.Cookie
             CLEAN_LINKS -> Sym.LinkOff

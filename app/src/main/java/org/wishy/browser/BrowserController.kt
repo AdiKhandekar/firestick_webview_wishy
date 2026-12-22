@@ -467,6 +467,9 @@ class BrowserController(
     // Navigation
     // ------------------------------------------------------------------
 
+    private fun leavesSite(target: String): Boolean =
+        has(Opt.STAY_SITE) && StreamySite.canSave(url) && !StreamySite.sameOrigin(url, target)
+
     fun homeTarget(): String = homeUrl ?: activity.getString(R.string.home_url)
 
     fun launchTarget(): String {
@@ -980,6 +983,7 @@ class BrowserController(
         }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (request.isForMainFrame && leavesSite(request.url.toString())) return true
             val scheme = request.url.scheme
             if (scheme != "http" && scheme != "https") return scheme != "about" && scheme != "blob" && scheme != "data" // no intent:/market: hand-offs
             if (!request.isForMainFrame) return false
@@ -1104,15 +1108,18 @@ class BrowserController(
             focusPage()
         }
 
-        // Pop-ups: only when the user caused it, and always in this same tab.
+        // Reject new windows before they can replace the active player.
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
-            if (has(Opt.POPUPS) && !isUserGesture) return false
+            if (has(Opt.POPUPS) || !isUserGesture) return false
             val tmp = WebView(activity)
             tmp.settings.javaScriptEnabled = false
             tmp.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                     val target = r.url.toString()
-                    ui.post { loadUri(target); runCatching { tmp.destroy() } }
+                    ui.post {
+                        runCatching { tmp.destroy() }
+                        if (StreamySite.canSave(target) && !leavesSite(target)) loadUri(target)
+                    }
                     return true
                 }
             }

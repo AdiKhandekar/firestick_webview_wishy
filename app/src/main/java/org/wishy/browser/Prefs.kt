@@ -20,7 +20,7 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putString("streamy_last_page", value).apply()
 
     var desktopMode: Boolean
-        get() = sp.getBoolean("desktop_mode", true)
+        get() = sp.getBoolean("desktop_mode", false)
         set(value) = sp.edit().putBoolean("desktop_mode", value).apply()
 
     /** 1.0 = normal. Larger values make page text bigger for couch-distance reading. */
@@ -29,7 +29,7 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putFloat("text_scale", value).apply()
 
     var onboardingShown: Boolean
-        get() = sp.getBoolean("onboarding_shown", false)
+        get() = sp.getBoolean("onboarding_shown", true)
         set(value) = sp.edit().putBoolean("onboarding_shown", value).apply()
 
     /** One of the 45 palette ids in ui/theme/Palettes.kt. */
