@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity(), ActivityBridge {
 
     private fun invalidateSite(id: Int) {
         tabs.remove(id)?.onDestroy(evicted = true)
+        active.value = tabs.currentId()
     }
 
     private val tabs = WebsiteManager<BrowserController>()
@@ -153,10 +154,43 @@ class MainActivity : ComponentActivity(), ActivityBridge {
     private fun viewIntentUrl(intent: Intent?): String? =
         intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.toString()
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        (!libraryOpen && tabs[active.value] != null && controller.handleKey(event)) || super.dispatchKeyEvent(event)
+    private var trackingBack = false
+    private var shortBack: BrowserController? = null
+    private val homeShortcut = Runnable {
+        val source = shortBack
+        shortBack = null
+        if (source != null && !libraryOpen && source === tabs[active.value]) library()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val page = if (libraryOpen) null else tabs[active.value]
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && page != null) {
+                trackingBack = true
+                window.decorView.removeCallbacks(homeShortcut)
+                // Back during a seek only cancels the seek.
+                shortBack = if (page.handleKey(event)) null else page
+                if (shortBack != null) window.decorView.postDelayed(homeShortcut, 700L)
+                return true
+            }
+            if (trackingBack) {
+                if (event.action == KeyEvent.ACTION_UP) {
+                    window.decorView.removeCallbacks(homeShortcut)
+                    trackingBack = false
+                    val source = shortBack
+                    shortBack = null
+                    if (!event.isCanceled && source != null && source === page) source.handleBack()
+                }
+                return true
+            }
+        }
+        return page?.handleKey(event) == true || super.dispatchKeyEvent(event)
+    }
 
     override fun onPause() {
+        window.decorView.removeCallbacks(homeShortcut)
+        trackingBack = false
+        shortBack = null
         if (!libraryOpen && tabs[active.value] != null) controller.onPause()
         super.onPause()
     }

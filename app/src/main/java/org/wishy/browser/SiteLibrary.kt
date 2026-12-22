@@ -44,6 +44,9 @@ private val navy = Color(0xFF0A1426)
     var startup by remember { mutableIntStateOf(dir.startup) }
     var editing by remember { mutableStateOf<SavedSite?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val version = remember {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    }
     var privateMode by remember { mutableStateOf(dir.privateMode) }
     var history by remember { mutableStateOf<List<Watch>>(emptyList()) }
     var chosen by remember { mutableStateOf<Watch?>(null) }
@@ -101,8 +104,10 @@ private val navy = Color(0xFF0A1426)
                 }
                 item { Text(if(sites.isEmpty()) "Add a website to get started" else "My websites   /   Most recent first",color=muted) }
                 items(sites,key={it.id}) { site ->
+                    val siteFocus = remember { FocusRequester() }
+                    var isOpen by remember(site) { mutableStateOf(live(site.id)) }
                     Row(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Tile(Modifier.weight(1f).then(if (site == sites.firstOrNull()) Modifier.focusRequester(first) else Modifier),
+                        Tile(Modifier.weight(1f).focusRequester(siteFocus).then(if (site == sites.firstOrNull()) Modifier.focusRequester(first) else Modifier),
                             { open(site.id) }) {
                             Box(Modifier.size(44.dp).background(if(site.id%2==0) mint else Color(0xFF95C8FF),
                                 RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center) {
@@ -113,13 +118,18 @@ private val navy = Color(0xFF0A1426)
                                 Text(site.name,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=19.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                                 Text(Uri.parse(site.url).host.orEmpty(),color=muted,fontSize=13.sp,maxLines=1)
                             }
-                            if(live(site.id)) Text("Resume",color=mint)
+                            if(isOpen) Text("Resume",color=mint)
                         }
+                        if (isOpen) Tile(Modifier.height(60.dp), {
+                            siteFocus.requestFocus()
+                            invalidate(site.id)
+                            isOpen = false
+                        }) { Text("Close tab",color=Color.White) }
                         Tile(Modifier.height(60.dp),{editing=site}) { Text("Edit",color=Color.White) }
                     }
                 }
             }
-            Text("Select Startup to cycle choices   ·   Hold Menu while browsing for My websites",color=muted,fontSize=13.sp)
+            Text("Streamy v$version   ·   Hold Back to return here   ·   Select Startup to cycle choices",color=muted,fontSize=13.sp)
         }
         LaunchedEffect(Unit) { if(sites.isEmpty()) add.requestFocus() else first.requestFocus() }
         if (clear) AlertDialog(onDismissRequest={clear=false},title={Text("Clear playback history for all sites?")},

@@ -9,6 +9,7 @@ final class WebsiteManager<T> {
     private final LinkedHashMap<Integer,T> live = new LinkedHashMap<>();
     private int current = -1, previous = -1;
 
+    int currentId() { return current; }
     int alternate() { return previous >= 0 ? previous : (current == 0 ? 1 : 0); }
     T remove(int id) {
         if (id == previous) previous = -1;

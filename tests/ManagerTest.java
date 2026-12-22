@@ -31,6 +31,12 @@ public class ManagerTest {
         assert m.select(7, () -> 77, removed::add) == 77;
         assert m.alternate() == 1 && m.get(1) == 50;
         assert m.remove(1) == 50 && m.get(1) == null;
+        assert m.currentId() == 7;
+        m.select(9, () -> 99, removed::add);
+        assert m.remove(9) == 99 && m.currentId() == 7;
+        assert m.remove(7) == 77 && m.currentId() == -1;
+        assert m.select(7, () -> 78, removed::add) == 78;
+        assert m.currentId() == 7;
         assert ScrubClock.seconds(500)==0 && ScrubClock.seconds(1000)==1;
         assert ScrubClock.seconds(2000)==3 && ScrubClock.seconds(4000)==13;
         assert ScrubClock.seconds(5000)==18 && ScrubClock.seconds(10000)==68;
