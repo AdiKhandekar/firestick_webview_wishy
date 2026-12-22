@@ -37,13 +37,14 @@ public class ManagerTest {
         assert m.remove(7) == 77 && m.currentId() == -1;
         assert m.select(7, () -> 78, removed::add) == 78;
         assert m.currentId() == 7;
-        assert ScrubClock.seconds(500)==0 && ScrubClock.seconds(1000)==1;
-        assert ScrubClock.seconds(2000)==3 && ScrubClock.seconds(4000)==13;
-        assert ScrubClock.seconds(5000)==18 && ScrubClock.seconds(10000)==68;
-        assert ScrubClock.seconds(11000)==88;
+        assert ScrubClock.seconds(499)==0 && ScrubClock.seconds(500)==0;
+        assert ScrubClock.seconds(2000)==7.5 && ScrubClock.seconds(4000)==47.5;
+        assert ScrubClock.seconds(7000)==227.5 && ScrubClock.seconds(10000)==587.5;
         for(int ms=500;ms<12000;ms++) {
             double d=ScrubClock.seconds(ms+1)-ScrubClock.seconds(ms);
-            assert d>0 && d<=0.02001;
+            int expected = ms < 2000 ? 5 : ms < 4000 ? 20 : ms < 7000 ? 60 : 120;
+            assert ScrubClock.speed(ms)==expected;
+            assert Math.abs(d - expected/1000.0)<1e-9;
         }
     }
 }

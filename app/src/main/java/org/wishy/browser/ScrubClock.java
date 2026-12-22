@@ -1,8 +1,15 @@
 package org.wishy.browser;
+
 final class ScrubClock {
-    static int speed(long ms) { return ms < 2000 ? 2 : ms < 5000 ? 5 : ms < 10000 ? 10 : 20; }
+    static int speed(long ms) {
+        return ms < 500 ? 0 : ms < 2000 ? 5 : ms < 4000 ? 20 : ms < 7000 ? 60 : 120;
+    }
+
     static double seconds(long ms) {
-        double t = ms / 1000.0;
-        return 2*Math.max(0,t-.5) + 3*Math.max(0,t-2) + 5*Math.max(0,t-5) + 10*Math.max(0,t-10);
+        if (ms < 500) return 0;
+        if (ms < 2000) return (ms - 500) * .005;
+        if (ms < 4000) return 7.5 + (ms - 2000) * .020;
+        if (ms < 7000) return 47.5 + (ms - 4000) * .060;
+        return 227.5 + (ms - 7000) * .120;
     }
 }

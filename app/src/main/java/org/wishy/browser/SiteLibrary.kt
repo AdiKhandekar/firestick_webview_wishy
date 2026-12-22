@@ -44,6 +44,8 @@ private val navy = Color(0xFF0A1426)
     var startup by remember { mutableIntStateOf(dir.startup) }
     var editing by remember { mutableStateOf<SavedSite?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { Prefs(context) }
+    var pointerSpeed by remember { mutableStateOf(prefs.pointerSpeed) }
     val version = remember {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
     }
@@ -129,7 +131,18 @@ private val navy = Color(0xFF0A1426)
                     }
                 }
             }
-            Text("Streamy v$version   ·   Hold Back while browsing to return here   ·   Press Back here to exit",color=muted,fontSize=13.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Streamy v$version   ·   Hold Back to return here   ·   Back here exits",
+                    Modifier.weight(1f), color=muted, fontSize=13.sp)
+                Tile(Modifier, {
+                    pointerSpeed = when (pointerSpeed) {
+                        1f -> 1.5f
+                        1.5f -> 2f
+                        else -> 1f
+                    }
+                    prefs.pointerSpeed = pointerSpeed
+                }) { Text("Cursor speed  ·  ${pointerSpeed}×", color=mint) }
+            }
         }
         LaunchedEffect(Unit) { if(sites.isEmpty()) add.requestFocus() else first.requestFocus() }
         if (clear) AlertDialog(onDismissRequest={clear=false},title={Text("Clear playback history for all sites?")},

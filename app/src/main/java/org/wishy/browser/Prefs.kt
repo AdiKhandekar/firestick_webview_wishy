@@ -70,7 +70,10 @@ class Prefs(context: Context, private val slot: Int = 0) {
         get() = sp.getLong("last_exit_seen", 0L)
         set(value) = sp.edit().putLong("last_exit_seen", value).apply()
 
-    /** Pointer size multiplier (see CURSOR_SCALES). */
+    var pointerSpeed: Float
+        get() = sp.getFloat("pointer_speed", 1.5f)
+        set(value) = sp.edit().putFloat("pointer_speed", value).apply()
+
     var cursorScale: Float
         get() = sp.getFloat("cursor_scale", 1.0f)
         set(value) = sp.edit().putFloat("cursor_scale", value).apply()

@@ -1640,6 +1640,7 @@ class BrowserController(
 
     private val density get() = activity.resources.displayMetrics.density
 
+    private var pointerSpeed = 1f
     private val ticker = object : Runnable {
         override fun run() {
             if (heldKeys.isEmpty()) return
@@ -1656,13 +1657,21 @@ class BrowserController(
                 KeyEvent.KEYCODE_DPAD_LEFT -> dx -= 1f
                 KeyEvent.KEYCODE_DPAD_RIGHT -> dx += 1f
             }
-            if (dx != 0f || dy != 0f) moveCursorBy(dx * speed * dt, dy * speed * dt)
+            if (dx != 0f || dy != 0f) {
+                val distance = speed * dt
+                val gain = 1f + (pointerSpeed - 1f) * ((now - holdStartMs - 100L) / 200f).coerceIn(0f, 1f)
+                moveCursorBy(dx * distance * gain, dy * distance * gain, dy * distance)
+            }
             activity.window.decorView.postOnAnimation(this)
         }
     }
 
     private fun startCursorKey(code: Int) {
-        if (heldKeys.isEmpty()) { holdStartMs = SystemClock.uptimeMillis(); lastTickMs = holdStartMs }
+        if (heldKeys.isEmpty()) {
+            pointerSpeed = prefs.pointerSpeed
+            holdStartMs = SystemClock.uptimeMillis()
+            lastTickMs = holdStartMs
+        }
         heldKeys.add(code)
         val step = 14f * density
         when (code) {
@@ -1684,12 +1693,12 @@ class BrowserController(
 
     private var lastScrollPostMs = 0L
 
-    private fun moveCursorBy(dx: Float, dy: Float) {
+    private fun moveCursorBy(dx: Float, dy: Float, scrollDelta: Float = dy) {
         val edge = 64f * density
         var ny = dy
         // At the top/bottom edge the pointer stays put and the page scrolls instead.
-        if (dy > 0f && cursorY >= viewH - edge && web.canScrollVertically(1)) { scrollPageBy(dy * 1.6f); ny = 0f }
-        else if (dy < 0f && cursorY <= edge && pageScrollY > 0) { scrollPageBy(dy * 1.6f); ny = 0f }
+        if (dy > 0f && cursorY >= viewH - edge && web.canScrollVertically(1)) { scrollPageBy(scrollDelta * 1.6f); ny = 0f }
+        else if (dy < 0f && cursorY <= edge && pageScrollY > 0) { scrollPageBy(scrollDelta * 1.6f); ny = 0f }
         cursorY = (cursorY + ny).coerceIn(0f, viewH)
         cursorX = (cursorX + dx).coerceIn(0f, viewW)
         placeCursor()
