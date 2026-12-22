@@ -1,6 +1,21 @@
 package org.wishy.browser;
 public class ManagerTest {
     public static void main(String[] args) {
+        for (int[] example : new int[][]{{600,30},{1200,60},{1800,90},{2400,120},{7200,120},{10800,120}}) {
+            int duration = example[0], cutoff = duration-example[1];
+            assert !Completion.reached(cutoff-1,duration);
+            assert Completion.reached(cutoff,duration);
+            assert Completion.reached(duration,duration);
+        }
+        Completion state = new Completion();
+        assert state.accept("movie",7080,7200);
+        assert !state.accept("movie",7079,7200);
+        assert !state.accept("movie",7090,7200);
+        assert state.accept("other",7079,7200);
+        assert state.accept("movie",7000,7200);
+        assert state.accept("movie",7080,7200);
+        state.reset();
+        assert state.accept("movie",7079,7200);
         WebsiteManager<Integer> m = new WebsiteManager<>();
         java.util.List<Integer> removed = new java.util.ArrayList<>();
         m.select(0, () -> 40, removed::add);

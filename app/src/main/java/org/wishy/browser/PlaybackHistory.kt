@@ -30,7 +30,7 @@ internal object PlaybackHistory {
         scope.launch { runCatching { action(db(app)) } }
     }
     fun record(ctx:Context,w:Watch) = write(ctx) { db ->
-        if (w.seconds >= w.duration * 0.95) db.delete("watch","id=?",arrayOf(w.key))
+        if (Completion.reached(w.seconds, w.duration)) db.delete("watch","id=?",arrayOf(w.key))
         else if (w.seconds >= 60) {
             db.execSQL("INSERT OR REPLACE INTO watch VALUES(?,?,?,?,?,?)",
                 arrayOf<Any>(w.key,w.slot,w.page,w.title,w.seconds,w.duration))

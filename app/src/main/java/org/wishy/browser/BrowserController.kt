@@ -1034,6 +1034,7 @@ class BrowserController(
         }
 
         override fun onPageStarted(view: WebView, u: String?, favicon: Bitmap?) {
+            completion.reset()
             scrubber.cancel(false)
             this@BrowserController.url = u ?: "about:blank"
             title = ""
@@ -1110,6 +1111,7 @@ class BrowserController(
     private fun mediaScripts() = if (recording()) seekJs + "\n;" + historyJs else seekJs
     private var pendingWatch: Watch? = null
     private var restoreAttempts = 0
+    private val completion = Completion()
     private var lastWrite = 0L
     private val watchPattern = Regex("StreamyWatch:([0-9]{1,5}):([0-9]{1,5})")
     private val restore = object : Runnable {
@@ -1158,9 +1160,12 @@ class BrowserController(
         val page = webRef?.url ?: return
         if (!StreamySite.sameOrigin(homeUrl,page) || page.length > 2048) return
         val now = SystemClock.elapsedRealtime()
-        if (now-lastWrite < 800 && pos < duration*0.95) return
-        lastWrite = now
-        PlaybackHistory.record(activity,Watch(slot,page,title.ifBlank { hostOf(page) }.take(140),pos,duration))
+        val watch = Watch(slot,page,title.ifBlank { hostOf(page) }.take(140),pos,duration)
+        if (!completion.accept(watch.key,pos,duration)) return
+        val done = Completion.reached(pos,duration)
+        if (!done && now-lastWrite < 800) return
+        lastWrite = if (done) 0L else now
+        PlaybackHistory.record(activity,watch)
     }
 
     private val seekJs by lazy { activity.assets.open("seek.js").bufferedReader().use { it.readText() } }
