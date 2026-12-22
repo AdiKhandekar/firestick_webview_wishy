@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity(), ActivityBridge {
                     }, {
                         tabs.each { it.refreshHistory() }
                     }) {
-                    if (tabs[active.value] != null) select(active.value) else finish()
+                    finish()
                 }
                 return@setContent
             }

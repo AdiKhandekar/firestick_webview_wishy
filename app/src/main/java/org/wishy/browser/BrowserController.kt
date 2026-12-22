@@ -992,10 +992,10 @@ class BrowserController(
             stack.isNotEmpty() -> popPage()
             hideBar && barRevealed -> { barRevealed = false; focusPage() }
             isFullScreen -> chrome.onHideCustomView()
-            atHome || homeUrl?.let { it.trimEnd('/') == url.trimEnd('/') } == true -> bridge.finishApp()
+            atHome || homeUrl?.let { it.trimEnd('/') == url.trimEnd('/') } == true -> showLibrary()
             chromeFocused -> focusPage()
             canGoBack -> web.goBack()
-            else -> bridge.finishApp()
+            else -> showLibrary()
         }
     }
 

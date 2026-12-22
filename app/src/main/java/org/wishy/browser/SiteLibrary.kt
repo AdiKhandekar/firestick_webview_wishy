@@ -129,7 +129,7 @@ private val navy = Color(0xFF0A1426)
                     }
                 }
             }
-            Text("Streamy v$version   ·   Hold Back to return here   ·   Select Startup to cycle choices",color=muted,fontSize=13.sp)
+            Text("Streamy v$version   ·   Hold Back while browsing to return here   ·   Press Back here to exit",color=muted,fontSize=13.sp)
         }
         LaunchedEffect(Unit) { if(sites.isEmpty()) add.requestFocus() else first.requestFocus() }
         if (clear) AlertDialog(onDismissRequest={clear=false},title={Text("Clear playback history for all sites?")},
