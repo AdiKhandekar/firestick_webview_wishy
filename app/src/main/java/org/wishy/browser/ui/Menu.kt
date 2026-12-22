@@ -92,9 +92,15 @@ fun MenuSheet(c: BrowserController) {
                             TvIconButton(Sym.AdsClick, "Pointer", { c.togglePointer() }, selected = c.pointerOn, size = 48.dp)
                         }
                     }
+                    item {
+                        ActionRow(Sym.Public, "Switch to site ${2 - c.slot}", c.otherSiteLabel()) {
+                            c.closeAll()
+                            c.switchSite()
+                        }
+                    }
                     if (!c.atHome) {
                         item {
-                            ActionRow(Sym.Home, "Set Streamy start page", "Open this page when Streamy starts") {
+                            ActionRow(Sym.Home, "Set Streamy start page (site ${c.slot + 1})", "Open this page when Streamy starts") {
                                 c.setHomeToCurrentPage()
                                 c.closeAll()
                             }

@@ -5,19 +5,20 @@ import android.content.Context
 /**
  * The few user choices the app remembers (all local, all optional).
  */
-class Prefs(context: Context) {
+class Prefs(context: Context, slot: Int = 0) {
 
     private val appCtx = context.applicationContext
     private val sp = context.getSharedPreferences("wishy_prefs", Context.MODE_PRIVATE)
 
+    private val suffix = if (slot == 0) "" else "_second"
     var homeUrl: String?
-        get() = sp.getString("home_url", null)
-        set(value) = sp.edit().putString("home_url", value).apply()
+        get() = sp.getString("home_url" + suffix, null)
+        set(value) = sp.edit().putString("home_url" + suffix, value).apply()
 
     // Kept separately so the Home action always returns to the chosen start page.
     var lastSitePage: String?
-        get() = sp.getString("streamy_last_page", null)
-        set(value) = sp.edit().putString("streamy_last_page", value).apply()
+        get() = sp.getString("streamy_last_page" + suffix, null)
+        set(value) = sp.edit().putString("streamy_last_page" + suffix, value).apply()
 
     var desktopMode: Boolean
         get() = sp.getBoolean("desktop_mode", false)

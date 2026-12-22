@@ -23,7 +23,28 @@ import org.wishy.browser.ui.WishyApp
  */
 class MainActivity : ComponentActivity(), ActivityBridge {
 
-    private lateinit var controller: BrowserController
+    private val tabs = arrayOfNulls<BrowserController>(2)
+    private val active = androidx.compose.runtime.mutableStateOf(0)
+    private val controller: BrowserController get() = checkNotNull(tabs[active.value])
+
+    private fun select(slot: Int, target: String? = null) {
+        val old = tabs[active.value]
+        if (old != null && old.slot != slot) {
+            if (old.isFullScreen) old.handleBack()
+            old.closeAll()
+            old.onPause()
+        }
+        val existing = tabs[slot]
+        val next = existing ?: BrowserController(this, this, slot, old == null) {
+            select(1 - slot)
+        }.also { tabs[slot] = it }
+        active.value = slot
+        if (target != null) next.loadUri(target)
+        else if (existing == null) next.loadUri(next.launchTarget())
+        if (old != null && old !== next) next.onResume()
+    }
+
+    private fun slotFor(i: Intent): Int = if (i.getIntExtra("slot", 1) == 2) 1 else 0
 
     private var filesCallback: ((Array<Uri>?) -> Unit)? = null
     private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -61,10 +82,10 @@ class MainActivity : ComponentActivity(), ActivityBridge {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        controller = BrowserController(this, this)
+        select(slotFor(intent), viewIntentUrl(intent))
         ExitReport.take()?.let { controller.notify(NoteKind.WARNING, "Last session ended unexpectedly", it, Sym.Refresh, 12_000L) }
         // Android tells the app when memory is short; the controller drops its page previews.
-        addOnTrimMemoryListener { level -> controller.onTrimMemory(level) }
+        addOnTrimMemoryListener { level -> tabs.forEach { it?.onTrimMemory(level) } }
 
         setContent {
             val view = LocalView.current
@@ -75,36 +96,34 @@ class MainActivity : ComponentActivity(), ActivityBridge {
                     bars.hide(WindowInsetsCompat.Type.systemBars())
                 } else bars.show(WindowInsetsCompat.Type.systemBars())
             }
-            // Nothing to wait for: no engine to boot and no extensions to install, so the first page starts at once.
-            LaunchedEffect(Unit) { controller.loadUri(viewIntentUrl(intent) ?: controller.launchTarget()) }
-            WishyApp(controller)
+            androidx.compose.runtime.key(active.value) { WishyApp(controller) }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        viewIntentUrl(intent)?.let { controller.open(it) }
+        viewIntentUrl(intent)?.let { select(slotFor(intent), it) }
     }
 
     private fun viewIntentUrl(intent: Intent?): String? =
         intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.toString()
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        (::controller.isInitialized && controller.handleKey(event)) || super.dispatchKeyEvent(event)
+        (tabs[active.value] != null && controller.handleKey(event)) || super.dispatchKeyEvent(event)
 
     override fun onPause() {
-        if (::controller.isInitialized) controller.onPause()
+        if (tabs[active.value] != null) controller.onPause()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::controller.isInitialized) controller.onResume()
+        if (tabs[active.value] != null) controller.onResume()
     }
 
     override fun onDestroy() {
-        if (::controller.isInitialized) controller.onDestroy()
+        tabs.forEach { it?.onDestroy() }
         super.onDestroy()
     }
 }

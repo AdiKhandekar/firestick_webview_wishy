@@ -93,8 +93,16 @@ interface ActivityBridge {
 class BrowserController(
     private val activity: ComponentActivity,
     private val bridge: ActivityBridge,
+    val slot: Int = 0,
+    private val firstCreated: Boolean = true,
+    val switchSite: () -> Unit = {},
+
 ) {
-    val prefs = Prefs(activity.applicationContext)
+    val prefs = Prefs(activity.applicationContext, slot)
+    fun otherSiteLabel(): String {
+        val other = Prefs(activity.applicationContext, 1 - slot).homeUrl
+        return other?.let { Uri.parse(it).host } ?: "Set up site ${2 - slot}"
+    }
     private val store = BookmarkStore(activity.applicationContext)
     val bookmarks: SnapshotStateList<Bookmark> = store.all().toMutableStateList()
     private val ui = Handler(Looper.getMainLooper())
@@ -1647,9 +1655,9 @@ class BrowserController(
 
     // Last on purpose: the clients above are property initialisers and must exist before the first WebView is built.
     init {
-        wipePrivateData()
+        if (firstCreated) wipePrivateData()
         DownloadHub.init(activity.applicationContext)
-        if (has(Opt.WIPE_EXIT)) DownloadHub.wipeIfIdle()
+        if (firstCreated && has(Opt.WIPE_EXIT)) DownloadHub.wipeIfIdle()
         DownloadHub.listener = { ev ->
             when (ev) {
                 is DlEvent.Done -> notify(NoteKind.SUCCESS, "Download finished", ev.item.name, Sym.Download, 5200L)
