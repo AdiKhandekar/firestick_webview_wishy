@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Build one signed Streamy APK
+        description: Build one standalone Streamy APK
         type: boolean
         default: false
 
@@ -45,24 +45,24 @@ jobs:
           java -ea -cp "$RUNNER_TEMP" org.wishy.browser.ManagerTest
       - name: Compile without packaging
         run: ./gradlew --no-daemon :app:compileReleaseJavaWithJavac
-      - name: Sign manual release
-        if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/develop'
-        env:
-          KS: ${{ secrets.STREAMY_KEYSTORE_BASE64 }}
-          WISHY_KEYSTORE_PASSWORD: ${{ secrets.STREAMY_PASSWORD }}
-          WISHY_KEY_PASSWORD: ${{ secrets.STREAMY_PASSWORD }}
-          WISHY_KEY_ALIAS: streamy
+      - name: Build standalone APK
+        if: github.ref == 'refs/heads/develop' && ((github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, '[apk] ')))
         run: |
           set -eu
-          : "${KS:?Configure STREAMY_KEYSTORE_BASE64 first}" "${WISHY_KEY_PASSWORD:?Configure STREAMY_PASSWORD first}"
           export WISHY_KEYSTORE="$RUNNER_TEMP/streamy.jks"
           trap 'rm -f "$WISHY_KEYSTORE"' EXIT
-          printf '%s' "$KS" | base64 -d > "$WISHY_KEYSTORE"
-          unset KS
+          export WISHY_KEY_ALIAS=streamy
+          WISHY_KEYSTORE_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$WISHY_KEYSTORE_PASSWORD"
+          export WISHY_KEYSTORE_PASSWORD
+          export WISHY_KEY_PASSWORD="$WISHY_KEYSTORE_PASSWORD"
+          keytool -genkeypair -keystore "$WISHY_KEYSTORE" -storetype JKS -alias streamy \
+            -storepass:env WISHY_KEYSTORE_PASSWORD -keypass:env WISHY_KEY_PASSWORD \
+            -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Streamy"
           ./gradlew --no-daemon :app:assembleRelease
           "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs dist/Streamy-release.apk
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/develop'
+        if: hashFiles('dist/Streamy-release.apk') != ''
         with:
           name: Streamy
           path: dist/Streamy-release.apk
