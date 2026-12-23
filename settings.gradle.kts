@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "WishyBrowser"
 include(":app")
+
+include(":remote")

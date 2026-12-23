@@ -38,10 +38,11 @@ private val navy = Color(0xFF0A1426)
         content = body)
 }
 
-@Composable internal fun SiteLibrary(dir: SiteDirectory, live: (Int) -> Boolean,
+@Composable internal fun SiteLibrary(server: RemoteServer, dir: SiteDirectory, live: (Int) -> Boolean,
     open: (Int) -> Unit, invalidate: (Int) -> Unit, resume: (Watch) -> Unit, refresh: () -> Unit, back: () -> Unit) {
     var sites by remember { mutableStateOf(dir.sites()) }
     var startup by remember { mutableIntStateOf(dir.startup) }
+    var panel by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<SavedSite?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { Prefs(context) }
@@ -60,6 +61,10 @@ private val navy = Color(0xFF0A1426)
     }
     val add = remember { FocusRequester() }
     val first = remember { FocusRequester() }
+    DisposableEffect(editing,chosen,clear,panel) {
+        server.busy = editing!=null || chosen!=null || clear || panel
+        onDispose { server.busy=false }
+    }
     BackHandler(onBack = back)
     MaterialTheme(colorScheme = darkColorScheme(primary = mint)) {
         Column(Modifier.fillMaxSize().background(navy).safeDrawingPadding().padding(36.dp,22.dp),
@@ -132,7 +137,7 @@ private val navy = Color(0xFF0A1426)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Streamy v$version   ·   Hold Back to return here   ·   Back here exits",
+                Text("Streamy v$version   ·   Hold Back for home",
                     Modifier.weight(1f), color=muted, fontSize=13.sp)
                 Tile(Modifier, {
                     pointerSpeed = when (pointerSpeed) {
@@ -142,9 +147,12 @@ private val navy = Color(0xFF0A1426)
                     }
                     prefs.pointerSpeed = pointerSpeed
                 }) { Text("Cursor speed  ·  ${pointerSpeed}×", color=mint) }
+                Spacer(Modifier.width(10.dp))
+                Tile(Modifier,{panel=true}) { Text("Remote",color=mint) }
             }
         }
         LaunchedEffect(Unit) { if(sites.isEmpty()) add.requestFocus() else first.requestFocus() }
+        if(panel) RemotePanel(server) { panel=false }
         if (clear) AlertDialog(onDismissRequest={clear=false},title={Text("Clear playback history for all sites?")},
             confirmButton={Button(onClick={PlaybackHistory.clear(context);history=emptyList();clear=false}){Text("Clear")}},
             dismissButton={TextButton(onClick={clear=false}){Text("Cancel")}})

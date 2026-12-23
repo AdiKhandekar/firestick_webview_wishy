@@ -1,6 +1,8 @@
 package org.wishy.browser
 
 import android.content.Intent
+import org.json.JSONObject
+import org.json.JSONArray
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.net.Uri
@@ -24,6 +26,87 @@ import org.wishy.browser.ui.WishyApp
  * system bars, and the first page load.
  */
 class MainActivity : ComponentActivity(), ActivityBridge {
+
+    private val remote by lazy { RemoteServer(this, ::remoteAction) }
+    private var revision by androidx.compose.runtime.mutableIntStateOf(0)
+    private fun checkedUrl(raw:String):String {
+        require(raw.length in 1..4096 && !raw.contains('\\'))
+        val uri = java.net.URI(raw)
+        require(uri.scheme in listOf("http","https") && uri.host!=null && uri.rawUserInfo==null && StreamySite.canSave(raw))
+        return raw
+    }
+    private fun remoteAction(q:JSONObject):JSONObject {
+        val action=q.getString("action")
+        fun fail(message:String)=JSONObject().put("error",message)
+        if(remote.busy && action!="list") return fail("Finish editing or close the Remote panel on TV first")
+        fun vacant() = generateSequence(0){it+1}.first { tabs[it]==null && directory.site(it)==null }
+        fun existing():SavedSite {
+            val site=directory.site(q.getInt("id")) ?: error("Missing site")
+            require(site.url==q.getString("original"))
+            return site
+        }
+        fun free(id:Int) {
+            if(tabs[id]!=null && active.value==id && !libraryOpen) library()
+            invalidateSite(id)
+        }
+        when(action) {
+            "list" -> Unit
+            "add","edit" -> {
+                val url=checkedUrl(q.getString("url"))
+                val old=if(action=="edit") existing() else null
+                if(directory.sites().any { it.url==url && it.id!=old?.id }) return fail("Already saved")
+                val id=old?.id ?: vacant()
+                if(old!=null && old.url!=url) free(id)
+                directory.save(id,q.optString("name").take(40),url)
+                if(old?.url!=url) directory.configure(id,historyDefault(url))
+                revision++
+            }
+            "restore" -> {
+                val data=q.getJSONArray("sites")
+                require(data.length() in 1..200)
+                val rows=List(data.length()) { i ->
+                    val row=data.getJSONObject(i)
+                    checkedUrl(row.getString("url"))
+                    row
+                }
+                val seen=directory.sites().map { it.url }.toMutableSet()
+                for(row in rows) {
+                    val url=row.getString("url")
+                    if(!seen.add(url)) continue
+                    val id=vacant()
+                    directory.save(id,row.optString("name").take(40),url)
+                    directory.configure(id,row.optBoolean("history",historyDefault(url)))
+                }
+                revision++
+            }
+            "remove" -> {
+                val site=existing()
+                free(site.id)
+                directory.remove(site.id)
+                revision++
+            }
+            "open" -> {
+                val url=checkedUrl(q.getString("url"))
+                val sites=directory.sites()
+                val match=sites.find { it.url==url } ?: sites.find { StreamySite.sameOrigin(it.url,url) }
+                if(!libraryOpen) library()
+                val id=match?.id ?: Int.MAX_VALUE
+                if(match==null) invalidateSite(id)
+                select(id,url)
+            }
+            "home" -> library()
+            "toggle","rewind","forward" -> {
+                if(libraryOpen || !controller.remoteMedia(action)) return fail("Open a video on the TV first")
+            }
+            else -> return fail("Unsupported action")
+        }
+        val rows=JSONArray()
+        directory.sites().forEach { site ->
+            rows.put(JSONObject().put("id",site.id).put("name",site.name).put("url",site.url)
+                .put("history",directory.remembers(site.id,site.url)))
+        }
+        return JSONObject().put("sites",rows)
+    }
 
     private val directory by lazy { SiteDirectory(this) }
     private var libraryOpen by androidx.compose.runtime.mutableStateOf(true)
@@ -68,7 +151,7 @@ class MainActivity : ComponentActivity(), ActivityBridge {
         }, { it.onDestroy(evicted = true) })
         started = true
         active.value = slot
-        directory.touch(slot)
+        if(slot!=Int.MAX_VALUE) directory.touch(slot)
         if (target != null) next.loadUri(target)
         else if (existing == null) next.loadUri(next.launchTarget())
         if (libraryOpen || old !== next) next.onResume()
@@ -122,7 +205,8 @@ class MainActivity : ComponentActivity(), ActivityBridge {
 
         setContent {
             if (libraryOpen) {
-                SiteLibrary(directory, { tabs[it] != null }, { select(it) }, ::invalidateSite,
+                androidx.compose.runtime.key(revision) {
+                SiteLibrary(remote, directory, { tabs[it] != null }, { select(it) }, ::invalidateSite,
                     { saved ->
                         select(saved.slot)
                         controller.resumeWatch(saved)
@@ -130,6 +214,7 @@ class MainActivity : ComponentActivity(), ActivityBridge {
                         tabs.each { it.refreshHistory() }
                     }) {
                     finish()
+                }
                 }
                 return@setContent
             }
@@ -189,6 +274,7 @@ class MainActivity : ComponentActivity(), ActivityBridge {
 
     override fun onPause() {
         window.decorView.removeCallbacks(homeShortcut)
+        remote.stop()
         trackingBack = false
         shortBack = null
         if (!libraryOpen && tabs[active.value] != null) controller.onPause()
@@ -197,10 +283,12 @@ class MainActivity : ComponentActivity(), ActivityBridge {
 
     override fun onResume() {
         super.onResume()
+        remote.start()
         if (!libraryOpen && tabs[active.value] != null) controller.onResume()
     }
 
     override fun onDestroy() {
+        remote.dispose()
         tabs.each { it.onDestroy() }
         super.onDestroy()
     }

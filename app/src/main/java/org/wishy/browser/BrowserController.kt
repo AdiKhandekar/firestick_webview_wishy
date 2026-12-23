@@ -254,6 +254,18 @@ class BrowserController(
         ui.removeCallbacks(singleTap)
         awaitingTap = false
     }
+    fun remoteMedia(action: String): Boolean {
+        val command = when(action) {
+            "toggle" -> "'toggle'"
+            "rewind" -> "-10"
+            "forward" -> "10"
+            else -> return false
+        }
+        val player = webRef ?: return false
+        player.evaluateJavascript("window.__streamySeek && window.__streamySeek($command)", null)
+        return true
+    }
+
     fun leavePlayer() {
         if (isFullScreen) chrome.onHideCustomView()
         webRef?.evaluateJavascript("window.__streamySeek && window.__streamySeek('pauseAll')", null)

@@ -2,7 +2,7 @@ name: Streamy checks and manual release
 
 on:
   push:
-    branches: [ develop ]
+    branches: [ develop, streamy-v5 ]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -44,9 +44,9 @@ jobs:
           javac -d "$RUNNER_TEMP" app/src/main/java/org/wishy/browser/WebsiteManager.java app/src/main/java/org/wishy/browser/ScrubClock.java app/src/main/java/org/wishy/browser/Completion.java tests/ManagerTest.java
           java -ea -cp "$RUNNER_TEMP" org.wishy.browser.ManagerTest
       - name: Compile without packaging
-        run: ./gradlew --no-daemon :app:compileReleaseJavaWithJavac
+        run: ./gradlew --no-daemon :app:compileReleaseJavaWithJavac :remote:compileReleaseJavaWithJavac
       - name: Build standalone APK
-        if: github.ref == 'refs/heads/develop' && ((github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, '[apk] ')))
+        if: github.ref == 'refs/heads/streamy-v5' && ((github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, '[apk] ')))
         run: |
           set -eu
           export WISHY_KEYSTORE="$RUNNER_TEMP/streamy.jks"
@@ -59,11 +59,13 @@ jobs:
           keytool -genkeypair -keystore "$WISHY_KEYSTORE" -storetype JKS -alias streamy \
             -storepass:env WISHY_KEYSTORE_PASSWORD -keypass:env WISHY_KEY_PASSWORD \
             -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Streamy"
-          ./gradlew --no-daemon :app:assembleRelease
+          ./gradlew --no-daemon :app:assembleRelease :remote:assembleRelease
+          cp remote/build/outputs/apk/release/remote-release.apk dist/Streamy-Remote.apk
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs dist/Streamy-Remote.apk
           "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs dist/Streamy-release.apk
       - uses: actions/upload-artifact@v4
         if: hashFiles('dist/Streamy-release.apk') != ''
         with:
-          name: Streamy
-          path: dist/Streamy-release.apk
+          name: Streamy-TV-and-Remote
+          path: dist/*.apk
           if-no-files-found: error
