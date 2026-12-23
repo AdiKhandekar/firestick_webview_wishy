@@ -4,11 +4,11 @@ android {
     compileSdk = 37
     compileSdkMinor = 1
     defaultConfig {
-        applicationId = "com.adikhandekar.streamy.remote.v1"
+        applicationId = "com.adikhandekar.streamy.remote.v1_1"
         minSdk = 26
         targetSdk = 36
-        versionCode = 100
-        versionName = "1.0"
+        versionCode = 110
+        versionName = "1.1"
     }
     signingConfigs {
         System.getenv("WISHY_KEYSTORE")?.let { path ->
@@ -27,6 +27,10 @@ android {
     }
 }
 dependencies {
-    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("androidx.activity:activity-ktx:1.10.1")
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
+    testImplementation("junit:junit:4.13.2")
     implementation("com.google.zxing:core:3.5.3")
 }

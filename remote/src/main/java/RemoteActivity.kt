@@ -8,11 +8,12 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.*
 import android.widget.*
-import com.google.zxing.integration.android.IntentIntegrator
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import org.json.*
 import java.util.concurrent.Executors
 
-class RemoteActivity:Activity() {
+class RemoteActivity:ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("streamy",MODE_PRIVATE) }
     private val worker=Executors.newSingleThreadExecutor()
     private lateinit var status:TextView
@@ -143,14 +144,15 @@ class RemoteActivity:Activity() {
         }
         scroll.addView(root)
         with(root) {
-            label("Streamy Remote",29,mint)
+            label("Streamy Remote 1.1",29,mint)
             status=label("On the TV, choose Remote → Pair phone.")
             with(group(true)) {
                 pairButton=button(if(saved()==null) "Scan TV code" else "Pair again") {
-                    IntentIntegrator(this@RemoteActivity).setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
-                        .setPrompt("Scan the QR code on your TV").setBeepEnabled(false)
-                        .setOrientationLocked(false).initiateScan()
+                    if(checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        scan()
+                    else permission.launch(android.Manifest.permission.CAMERA)
                 }
+                button("Use photo") { photo.launch(arrayOf("image/*")) }
                 button("Refresh") { request("list") }
             }
             with(group(panel=true)) {
@@ -213,9 +215,25 @@ class RemoteActivity:Activity() {
         address.setText(Regex("""https?://\S+""").find(value)?.value ?: value)
         address.requestFocus()
     }
-    override fun onActivityResult(code:Int,result:Int,data:Intent?) {
-        super.onActivityResult(code,result,data)
-        val raw=IntentIntegrator.parseActivityResult(code,result,data)?.contents ?: return
+    private val permission=registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if(allowed) scan() else note("Camera permission denied. Try Use photo.")
+    }
+    private val photo=registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) worker.execute {
+            val code=runCatching { readPhoto(contentResolver,uri) }.getOrNull()
+            runOnUiThread {
+                if(!isDestroyed && !isFinishing) {
+                    if(code==null) note("No TV code found. Try a closer, clearer picture.") else pair(code)
+                }
+            }
+        }
+    }
+    private var scanner:AlertDialog?=null
+    private fun scan() {
+        if(scanner?.isShowing==true) return
+        runCatching { scanner=scanDialog(this,::pair) }.onFailure { note("Camera unavailable. Try Use photo.") }
+    }
+    private fun pair(raw:String) {
         val tv=runCatching {
             val parts=raw.split('|')
             require(parts.size==4 && parts[0]=="streamy5")
@@ -229,5 +247,5 @@ class RemoteActivity:Activity() {
             request("list")
         }
     }
-    override fun onDestroy() { worker.shutdownNow();super.onDestroy() }
+    override fun onDestroy() { scanner?.dismiss();worker.shutdownNow();super.onDestroy() }
 }
