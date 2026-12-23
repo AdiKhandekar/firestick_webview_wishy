@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Streamy 5.0</string>
+    <string name="app_name">Streamy 5.1</string>
     <!-- Blank start: the Compose home screen is shown for about: pages. -->
     <string name="home_url">about:blank</string>
 </resources>

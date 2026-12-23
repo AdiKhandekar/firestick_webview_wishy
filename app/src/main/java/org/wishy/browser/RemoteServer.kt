@@ -32,12 +32,13 @@ internal class RemoteServer(private val host: MainActivity, val execute: (JSONOb
     private fun secret() = encode(ByteArray(32).also { SecureRandom().nextBytes(it) })
     private fun tls(): Pair<SSLContext,String> {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val alias = "StreamyRemote"
+        val alias = "StreamyRemoteTLS2"
         if (!store.containsAlias(alias)) {
             KeyPairGenerator.getInstance("EC","AndroidKeyStore").apply {
                 initialize(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
                     .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
-                    .setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_SHA384,KeyProperties.DIGEST_SHA512)
+                    // Android TLS may pass a precomputed handshake digest for ECDSA.
+                    .setDigests(KeyProperties.DIGEST_NONE,KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_SHA384,KeyProperties.DIGEST_SHA512)
                     .build())
                 generateKeyPair()
             }
@@ -49,6 +50,7 @@ internal class RemoteServer(private val host: MainActivity, val execute: (JSONOb
     }
     fun invite() {
         if (address.isEmpty()) return
+        status.value="Ready · Waiting for phone"
         invitation = secret()
         expires = SystemClock.elapsedRealtime()+120000
         ticket.value = "streamy5|$address|$pin|$invitation"
@@ -83,26 +85,45 @@ internal class RemoteServer(private val host: MainActivity, val execute: (JSONOb
                     }
                     while(id==generation) {
                         val client = server.accept() as SSLSocket
+                        fun report(detail:String) {
+                            host.runOnUiThread {
+                                if(id==generation) status.value="Ready · $detail"
+                            }
+                        }
+                        var stage="TLS"
+                        report("Connection received")
                         runCatching {
                             client.use {
-                                client.soTimeout=3500
+                                client.soTimeout=6500
                                 client.enabledProtocols=arrayOf("TLSv1.2")
+                                client.useClientMode=false
                                 client.startHandshake()
+                                stage="Read request"
+                                report("Secure connection established")
                                 val input = DataInputStream(client.inputStream)
                                 val size=input.readInt()
                                 require(size in 1..262144)
                                 val bytes=ByteArray(size)
                                 input.readFully(bytes)
                                 val request=JSONObject(String(bytes,Charsets.UTF_8))
+                                stage="Process request"
                                 val task = FutureTask<JSONObject> {
                                     if(id!=generation) JSONObject().put("error","TV is paused")
                                     else runCatching { handle(request) }.getOrElse { JSONObject().put("error","Invalid request or website") }
                                 }
                                 host.runOnUiThread(task)
                                 val response=try { task.get(5,TimeUnit.SECONDS) } finally { task.cancel(false) }
+                                stage="Send reply"
                                 val reply=response.toString().toByteArray()
                                 DataOutputStream(client.outputStream).apply { writeInt(reply.size); write(reply); flush() }
+                                report(if(response.has("error")) "Request declined" else "Reply sent")
                             }
+                        }.onFailure { error ->
+                            // Keep QR contents, credentials and URLs out of diagnostics.
+                            val kind=error.javaClass.simpleName
+                            report("$stage failed ($kind)")
+                            android.util.Log.w("StreamyPair", "$stage: " +
+                                generateSequence(error) { it.cause }.take(5).joinToString(" / ") { it.javaClass.simpleName })
                         }
                     }
                 }

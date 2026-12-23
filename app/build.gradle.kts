@@ -12,11 +12,11 @@ android {
     compileSdkMinor = 1
 
     defaultConfig {
-        val releaseVersion = "5.0"
+        val releaseVersion = "5.1"
         applicationId = "com.adikhandekar.streamy.tv.v" + releaseVersion.replace('.', '_')
         minSdk = 24          // system WebView needs no engine, so older TV boxes work too
         targetSdk = 36
-        versionCode = 50000 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionCode = 50100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName = releaseVersion
         // English only: fewer strings and resources in the APK.
         androidResources.localeFilters += "en"

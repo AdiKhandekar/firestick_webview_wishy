@@ -55,7 +55,7 @@ jobs:
           kotlin=$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib" -name 'kotlin-stdlib-[0-9]*.jar' ! -name '*sources*' -print -quit)
           java -ea -cp "$classes:$core:$kotlin" tests/ScannerSmoke.java
       - name: Build standalone APK
-        if: github.ref == 'refs/heads/streamy-v5' && ((github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && (startsWith(github.event.head_commit.message, '[apk] ') || startsWith(github.event.head_commit.message, '[phone] '))))
+        if: github.ref == 'refs/heads/streamy-v5' && ((github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && (startsWith(github.event.head_commit.message, '[tv] ') || startsWith(github.event.head_commit.message, '[apk] ') || startsWith(github.event.head_commit.message, '[phone] '))))
         run: |
           set -eu
           export WISHY_KEYSTORE="$RUNNER_TEMP/streamy.jks"
@@ -71,17 +71,21 @@ jobs:
           mkdir -p dist
           if [[ "${{ startsWith(github.event.head_commit.message, '[phone] ') }}" == "true" ]]; then
             ./gradlew --no-daemon :remote:assembleRelease
+          elif [[ "${{ startsWith(github.event.head_commit.message, '[tv] ') }}" == "true" ]]; then
+            ./gradlew --no-daemon :app:assembleRelease
           else
             ./gradlew --no-daemon :app:assembleRelease :remote:assembleRelease
           fi
-          cp remote/build/outputs/apk/release/remote-release.apk dist/Streamy-Remote.apk
-          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs dist/Streamy-Remote.apk
+          if [[ "${{ startsWith(github.event.head_commit.message, '[tv] ') }}" != "true" ]]; then
+            cp remote/build/outputs/apk/release/remote-release.apk dist/Streamy-Remote.apk
+            "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs dist/Streamy-Remote.apk
+          fi
           if [[ -f dist/Streamy-release.apk ]]; then
             "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs dist/Streamy-release.apk
           fi
       - uses: actions/upload-artifact@v4
-        if: hashFiles('dist/Streamy-Remote.apk') != ''
+        if: hashFiles('dist/*.apk') != ''
         with:
-          name: ${{ startsWith(github.event.head_commit.message, '[phone] ') && 'Streamy-Remote' || 'Streamy-TV-and-Remote' }}
+          name: ${{ startsWith(github.event.head_commit.message, '[phone] ') && 'Streamy-Remote' || startsWith(github.event.head_commit.message, '[tv] ') && 'Streamy-TV' || 'Streamy-TV-and-Remote' }}
           path: dist/*.apk
           if-no-files-found: error
