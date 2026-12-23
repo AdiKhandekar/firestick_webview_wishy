@@ -46,7 +46,14 @@ jobs:
       - name: Compile without packaging
         run: ./gradlew --no-daemon :app:compileReleaseJavaWithJavac :remote:compileReleaseJavaWithJavac
       - name: Check scanner with TV code, rotated camera frame and unrelated QR
-        run: ./gradlew --no-daemon :remote:testReleaseUnitTest
+        run: |
+          set -eu
+          reader=$(find remote/build -name CodeReaderKt.class -print -quit)
+          test -n "$reader"
+          classes=${reader%/com/adikhandekar/streamy/remote/CodeReaderKt.class}
+          core=$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.google.zxing/core/3.5.3" -name 'core-3.5.3.jar' -print -quit)
+          kotlin=$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib" -name 'kotlin-stdlib-[0-9]*.jar' ! -name '*sources*' -print -quit)
+          java -ea -cp "$classes:$core:$kotlin" tests/ScannerSmoke.java
       - name: Build standalone APK
         if: github.ref == 'refs/heads/streamy-v5' && ((github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && (startsWith(github.event.head_commit.message, '[apk] ') || startsWith(github.event.head_commit.message, '[phone] '))))
         run: |
