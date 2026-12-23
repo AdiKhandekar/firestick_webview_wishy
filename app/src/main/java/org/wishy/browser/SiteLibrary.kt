@@ -176,6 +176,19 @@ private val navy = Color(0xFF0A1426)
     }
 }
 
+// While navigating with the remote, neither row owns a text input connection.
+@Composable private fun FieldRow(label: String, value: String, focus: FocusRequester, edit: () -> Unit) {
+    Tile(Modifier.fillMaxWidth().focusRequester(focus), edit) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color=muted, fontSize=13.sp)
+            Text(value.ifBlank { "Select to enter" }, color=Color.White,
+                maxLines=1, overflow=TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private enum class SiteField { NAME, ADDRESS }
+
 @Composable private fun SiteEditor(site:SavedSite, initial:Boolean, dismiss:()->Unit, save:(String,String,Boolean)->Unit, remove:()->Unit) {
     var name by remember { mutableStateOf(site.name) }
     var url by remember { mutableStateOf(site.url) }
@@ -184,13 +197,58 @@ private val navy = Color(0xFF0A1426)
     val enabled=manual ?: if (site.url==target) initial else historyDefault(target)
     var deleting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
+    val nameFocus = remember { FocusRequester() }
+    val addressFocus = remember { FocusRequester() }
+    var field by remember { mutableStateOf<SiteField?>(null) }
+    var returnTo by remember { mutableStateOf(SiteField.NAME) }
+    val selected = field
+    if (selected != null) {
+        val isName = selected == SiteField.NAME
+        val input = remember { FocusRequester() }
+        val original = if (isName) name else url
+        var draft by remember(selected) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(
+            original, selection=androidx.compose.ui.text.TextRange(original.length))) }
+        val done = {
+            if (isName) name = draft.text else {
+                url = draft.text
+                error = false
+            }
+            field = null
+        }
+        AlertDialog(onDismissRequest={field=null},
+            title={Text(if (isName) "Display name (optional)" else "Website address")},
+            text={
+                OutlinedTextField(draft, { if (!isName || it.text.length <= 40) draft=it },
+                    modifier=Modifier.fillMaxWidth().focusRequester(input), singleLine=true,
+                    keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
+                        imeAction=androidx.compose.ui.text.input.ImeAction.Done),
+                    keyboardActions=androidx.compose.foundation.text.KeyboardActions(onDone={done()}))
+                val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+                LaunchedEffect(Unit) {
+                    input.requestFocus()
+                    keyboard?.show()
+                }
+            },
+            confirmButton={Button(onClick=done){Text("Done")}},
+            dismissButton={TextButton(onClick={field=null}){Text("Cancel")}})
+        return
+    }
     AlertDialog(onDismissRequest=dismiss,
         title={Text(if(deleting) "Remove this site?" else if(site.id<0) "Add website" else "Edit website")},
         text={
             if(deleting) Text("This closes the saved session and removes the shortcut for ${site.name}.")
             else Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name,{name=it.take(40)},label={Text("Display name (optional)")},singleLine=true)
-                OutlinedTextField(url,{url=it;error=false},label={Text("Website address")},singleLine=true,isError=error)
+                FieldRow("Display name (optional)", name, nameFocus) {
+                    returnTo = SiteField.NAME
+                    field = returnTo
+                }
+                FieldRow("Website address", url, addressFocus) {
+                    returnTo = SiteField.ADDRESS
+                    field = returnTo
+                }
+                LaunchedEffect(Unit) {
+                    (if (returnTo == SiteField.NAME) nameFocus else addressFocus).requestFocus()
+                }
                 TextButton(onClick={manual=!enabled}) { Text(if(enabled) "Playback history · On" else "Playback history · Off") }
                 if(initial && !enabled) Text("Saving clears this site's playback history.",color=muted)
                 if(error) Text("Enter a valid web address",color=MaterialTheme.colorScheme.error)
